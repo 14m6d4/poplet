@@ -114,25 +114,22 @@ chrome.windows.onBoundsChanged.addListener(async ({ id }) => {
   if (tab) promote(tab);
 });
 
-chrome.contextMenus.onClicked.addListener(({ menuItemId }, tab) => {
+chrome.contextMenus.onClicked.addListener(({ menuItemId, linkUrl, srcUrl, selectionText }, tab) => {
   if (menuItemId === 'openPage') openPage(tab);
   if (menuItemId === 'promote') promote(tab);
+  // OPEN-2: an image inside a link opens the link.
+  const url = linkUrl ?? srcUrl;
+  if (menuItemId === 'openTarget' && isWebUrl(url)) openPopup({ url }, 'link', tab);
+  if (menuItemId.startsWith('engine-')) search(selectionText, tab, Number(menuItemId.slice('engine-'.length)));
 });
 
 // The browser keeps the context menu, with what is visible in it, while the worker is stopped and
 // after a restart. It has no event before the menu opens, so the items follow the focused window.
-chrome.runtime.onInstalled.addListener(async () => {
-  await chrome.contextMenus.removeAll();
-  chrome.contextMenus.create({ id: 'openPage', title: 'Open page in popup', contexts: ['page'], visible: false });
-  chrome.contextMenus.create({
-    id: 'promote',
-    title: 'Move popup to a tab',
-    contexts: ['page', 'selection', 'link', 'editable', 'image', 'video', 'audio'],
-    visible: false,
-  });
-  updateMenu();
+chrome.runtime.onInstalled.addListener(() => buildMenu());
+chrome.runtime.onStartup.addListener(() => buildMenu());
+chrome.storage.sync.onChanged.addListener(({ contextMenu, engines }) => {
+  if (contextMenu || engines) buildMenu();
 });
-chrome.runtime.onStartup.addListener(() => updateMenu());
 chrome.windows.onFocusChanged.addListener((windowId) => {
   if (windowId === chrome.windows.WINDOW_ID_NONE) return;
   updateMenu(windowId);
@@ -145,14 +142,48 @@ chrome.storage.session.onChanged.addListener(({ popups }) => {
   if (popups) updateMenu();
 });
 
+// Makes the items that the options ask for. In one queue with their updates, so that no item is made
+// twice and the last build wins.
+function buildMenu() {
+  return navigator.locks.request('menu', async () => {
+    const { contextMenu, engines } = await loadSettings();
+    await chrome.contextMenus.removeAll();
+    if (!contextMenu) return;
+    chrome.contextMenus.create({ id: 'openPage', title: 'Open page in popup', contexts: ['page'], visible: false });
+    chrome.contextMenus.create({
+      id: 'promote',
+      title: 'Move popup to a tab',
+      contexts: ['page', 'selection', 'link', 'editable', 'image', 'video', 'audio'],
+      visible: false,
+    });
+    chrome.contextMenus.create({
+      id: 'openTarget',
+      title: 'Open in popup',
+      contexts: ['link', 'image'],
+      targetUrlPatterns: ['http://*/*', 'https://*/*'],
+    });
+    // ENG-1: one engine is one item, several are a submenu.
+    const parentId = engines.length > 1 ? 'search' : undefined;
+    if (parentId) chrome.contextMenus.create({ id: parentId, title: 'Search in popup', contexts: ['selection'] });
+    engines.forEach(({ name }, index) => chrome.contextMenus.create({
+      id: `engine-${index}`, parentId, title: parentId ? name : `Search with ${name}`, contexts: ['selection'],
+    }));
+    await showForWindow();
+  });
+}
+
 // Offers what fits the focused window. Runs one at a time, so that the last change of focus wins.
 function updateMenu(windowId) {
-  return navigator.locks.request('menu', async () => {
-    const { id, type } = await (windowId ? chrome.windows.get(windowId) : chrome.windows.getLastFocused());
-    const popups = await getPopups();
-    await chrome.contextMenus.update('openPage', { visible: type === 'normal' });
-    await chrome.contextMenus.update('promote', { visible: id in popups });
-  });
+  return navigator.locks.request('menu', () => showForWindow(windowId));
+}
+
+async function showForWindow(windowId) {
+  const { id, type } = await (windowId ? chrome.windows.get(windowId) : chrome.windows.getLastFocused());
+  const popups = await getPopups();
+  // There are no items while the context menu is off.
+  const show = (item, visible) => chrome.contextMenus.update(item, { visible }).catch(() => {});
+  await show('openPage', type === 'normal');
+  await show('promote', id in popups);
 }
 
 async function loadSettings() {
