@@ -59,3 +59,107 @@ test('ACT-2, CLOSE-4: pin does nothing in a foreign popup or a normal window', a
   expect(await page.title()).toBe('/source');
   expect(await popupIds(worker)).toEqual([]);
 });
+
+test('ACT-2: the mark stays when the page changes its title, and the last title of the page comes back', async ({ page, site, worker }) => {
+  const { popup, id } = await openPinned(page, worker, `${site}/one`, '/one');
+  await popup.evaluate(() => { document.title = 'Set'; });
+  await expectTitle(worker, id, '📌 Set');
+  await popup.evaluate(() => { document.querySelector('title').firstChild.data = 'Edited'; });
+  await expectTitle(worker, id, '📌 Edited');
+  await popup.evaluate(async () => {
+    document.querySelector('title').remove();
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    document.head.append(Object.assign(document.createElement('title'), { textContent: 'Replaced' }));
+  });
+  await expectTitle(worker, id, '📌 Replaced');
+  await popup.keyboard.press('Alt+K');
+  await expectTitle(worker, id, 'Replaced');
+  await popup.evaluate(() => { document.title = 'Later'; });
+  await expectTitle(worker, id, 'Later');
+});
+
+test('ACT-2: a page that builds on the marked title or puts it back does not get a second mark', async ({ page, site, worker }) => {
+  const { popup, id } = await openPinned(page, worker, `${site}/one`, '/one');
+  await popup.evaluate(() => { document.title = `(1) ${document.title}`; });
+  await expectTitle(worker, id, '📌 (1) /one');
+  await popup.evaluate(async () => {
+    const before = document.title;
+    document.title = 'New message';
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    document.title = before;
+  });
+  await expectTitle(worker, id, '📌 (1) /one');
+  await popup.keyboard.press('Alt+K');
+  await expectTitle(worker, id, '(1) /one');
+});
+
+test('ACT-2: a page that keeps putting its own title back stays responsive', async ({ page, site, worker }) => {
+  const { popup, id } = await openLinkPopup(page, worker, `${site}/one`);
+  await popup.evaluate(() => {
+    window.changes = 0;
+    new MutationObserver(() => {
+      if (document.title === 'Mine') return;
+      changes++;
+      document.title = 'Mine';
+    }).observe(document.head, { childList: true, subtree: true });
+    document.title = 'Other';
+  });
+  await expectTitle(worker, id, 'Mine');
+  await popup.keyboard.press('Alt+K');
+  await popup.waitForTimeout(1000);
+  const changes = await popup.evaluate(() => changes);
+  expect(changes).toBeGreaterThan(1);
+  expect(changes).toBeLessThan(20);
+  await popup.keyboard.press('Alt+K');
+  await popup.waitForTimeout(300);
+  await expectTitle(worker, id, 'Mine');
+});
+
+test('ACT-2: a page without a title gets the mark, and can still get a title of its own', async ({ page, site, worker }) => {
+  const { popup, id } = await openLinkPopup(page, worker, `${site}/untitled.html`);
+  await popup.keyboard.press('Alt+K');
+  await expectTitle(worker, id, '📌');
+  await popup.keyboard.press('Alt+K');
+  await expect.poll(() => popup.evaluate(() => document.querySelectorAll('title').length)).toBe(0);
+  await popup.keyboard.press('Alt+K');
+  await expectTitle(worker, id, '📌');
+  await popup.evaluate(() => { document.head.append(Object.assign(document.createElement('title'), { textContent: 'Late' })); });
+  await expectTitle(worker, id, '📌 Late');
+  await popup.keyboard.press('Alt+K');
+  await expectTitle(worker, id, 'Late');
+  expect(await popup.evaluate(() => document.querySelectorAll('title').length)).toBe(1);
+});
+
+test('ACT-2: the mark stays when the popup navigates, also to a page whose title comes late', async ({ page, site, worker }) => {
+  const { popup, id } = await openPinned(page, worker, `${site}/one`, '/one');
+  await popup.goto(`${site}/two`);
+  await expectTitle(worker, id, '📌 /two');
+  await popup.goto(`${site.replace('localhost', '127.0.0.1')}/slow-title`);
+  await expectTitle(worker, id, '📌 Slow');
+  await popup.evaluate(() => { history.pushState(null, '', '/pushed'); document.title = 'Pushed'; });
+  await expectTitle(worker, id, '📌 Pushed');
+  // Unpinned here, so also when the browser shows the earlier page again as it was.
+  await popup.keyboard.press('Alt+K');
+  await expectTitle(worker, id, 'Pushed');
+  await popup.evaluate(() => { history.go(-2); });
+  await expectTitle(worker, id, '/two');
+});
+
+test('ACT-2: an image has the mark too', async ({ page, site, worker }) => {
+  const { popup, id } = await openLinkPopup(page, worker, `${site}/image.svg`);
+  await popup.keyboard.press('Alt+K');
+  await expectTitle(worker, id, '📌');
+  await popup.keyboard.press('Alt+K');
+  await expect.poll(() => popup.evaluate(() => document.title)).toBe('');
+});
+
+test('ACT-2, ACT-1: a promoted popup has its own title back and a new popup of that tab is not pinned', async ({ page, site, worker }) => {
+  const { popup } = await openPinned(page, worker, `${site}/one`, '/one');
+  await popup.keyboard.press('Alt+P');
+  await expect.poll(() => popups(worker)).toEqual([]);
+  await expect.poll(() => popup.title()).toBe('/one');
+  await popup.keyboard.press('Alt+P');
+  await expect.poll(() => popupIds(worker)).toHaveLength(1);
+  await popup.waitForTimeout(300);
+  expect(await popup.title()).toBe('/one');
+});

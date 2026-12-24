@@ -29,13 +29,17 @@ function copyWithDisplay() {
 }
 
 const test = base.extend({
-  // Serves test/e2e/pages; any other path answers with a page titled after it.
+  // Serves test/e2e/pages; any other path answers with a page titled after it. The title of /slow-title comes late.
   site: [async ({}, use) => {
     const server = http.createServer((request, response) => {
       const { pathname } = new URL(request.url, 'http://localhost');
       const file = path.join(pagesPath, path.basename(pathname));
       const exists = pathname !== '/' && fs.existsSync(file);
       response.setHeader('content-type', pathname.endsWith('.svg') ? 'image/svg+xml' : 'text/html');
+      if (pathname === '/slow-title') {
+        response.write('<!doctype html><meta charset="utf-8"><script>window.early = 1</script>');
+        return setTimeout(() => response.end('<title>Slow</title><h1>Slow</h1>'), 500);
+      }
       response.end(exists ? fs.readFileSync(file) : `<!doctype html><title>${pathname}</title><h1>${pathname}</h1>`);
     });
     await new Promise((resolve) => server.listen(0, resolve));
