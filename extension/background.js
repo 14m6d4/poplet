@@ -5,6 +5,7 @@ importScripts('lib/url.js', 'lib/settings.js', 'lib/state.js', 'lib/placement.js
 chrome.runtime.onMessage.addListener((message, sender) => {
   if (message.type === 'open' && isWebUrl(message.url)) openPopup({ url: message.url }, 'link', sender.tab, message.pointer);
   if (message.type === 'hotkeyToggle') toggle(sender.tab);
+  if (message.type === 'hotkeySearch') search(message.text, sender.tab);
   if (message.type === 'inPopup?') tellIfInPopup(sender.tab.id, { documentId: sender.documentId });
   if (message.type === 'closePopup') closePopup(sender.tab.windowId);
 });
@@ -194,6 +195,12 @@ function updateFocusOrder(change) {
 
 async function toggle(tab) {
   if (!await promote(tab)) await openPage(tab);
+}
+
+// OPEN-2: opens a search for the text with the engine at this place in the list, if there is both.
+async function search(text, sourceTab, index = 0) {
+  const engine = (await loadSettings()).engines[index];
+  if (engine && text.trim()) await openPopup({ url: engineUrl(engine.url, text) }, 'link', sourceTab);
 }
 
 // Turns a tab of a normal window into a page popup.
