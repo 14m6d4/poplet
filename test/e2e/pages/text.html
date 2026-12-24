@@ -1,0 +1,17 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Text</title>
+<p id="text">  C# &amp; C++ 100% $&amp;  </p>
+<input id="input" value="words in an input">
+<textarea id="area" rows="2">first line
+second line</textarea>
+<input id="password" type="password" value="hunter2">
+<button id="button">Button</button>
+<div id="open-shadow"></div>
+<div id="closed-shadow"></div>
+<iframe id="frame" src="/frame.html" height="100"></iframe>
+<script>
+  for (const mode of ['open', 'closed']) {
+    document.getElementById(mode + '-shadow').attachShadow({ mode }).innerHTML = '<p>text in an ' + mode + ' shadow root</p>';
+  }
+</script>

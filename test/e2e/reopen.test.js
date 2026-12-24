@@ -1,4 +1,4 @@
-const { test, expect, windows, popups, popupIds, focusWindow, ready, openLinkPopup, newPopupId } = require('./fixtures.js');
+const { test, expect, windows, popups, popupIds, focusWindow, clickMenu, ready, openLinkPopup, newPopupId, useEngines } = require('./fixtures.js');
 
 let normalId;
 
@@ -115,6 +115,29 @@ test('ACT-3, CLOSE-1, CLOSE-3: a link popup comes back as a link popup and a pag
   await expect.poll(() => popupIds(worker)).toEqual([id]);
   await page.waitForTimeout(300).catch(() => {});
   expect(await popupIds(worker)).toEqual([id]);
+});
+
+test('ACT-3, OPEN-1, OPEN-2: popups from the context menu and from a search come back as link popups, with their pin', async ({ page, site, worker }) => {
+  await useEngines(worker, site);
+  await page.goto(`${site}/text.html`);
+  const opens = [
+    () => clickMenu(worker, 'openTarget', normalId, { linkUrl: `${site}/one` }),
+    () => clickMenu(worker, 'engine-1', normalId, { selectionText: 'words' }),
+    async () => { await page.locator('#input').selectText(); await page.keyboard.press('Alt+S'); },
+  ];
+  for (const open of opens) {
+    const before = await popupIds(worker);
+    await open();
+    const id = await newPopupId(worker, before);
+    await clickMenu(worker, 'pin', id);
+    await expect.poll(async () => (await record(worker))[0].pinned).toBe(true);
+    await close(worker, id);
+    await expect.poll(() => popupIds(worker)).toEqual([]);
+  }
+  for (const url of ['first?q=words%20in%20an%20input', 'second?q=words', 'one']) {
+    expect((await reopen(page, worker)).window.url).toBe(`${site}/${url}`);
+  }
+  expect(await record(worker)).toMatchObject(Array(3).fill({ kind: 'link', pinned: true }));
 });
 
 test('ACT-3: repeating reopen walks back through the last 10 closed popups', async ({ page, site, worker }) => {

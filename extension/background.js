@@ -5,6 +5,7 @@ importScripts('lib/url.js', 'lib/settings.js', 'lib/state.js', 'lib/placement.js
 chrome.runtime.onMessage.addListener((message, sender) => {
   if (message.type === 'open' && isWebUrl(message.url)) openPopup({ url: message.url }, 'link', sender.tab, message.pointer);
   if (message.type === 'hotkeyToggle') toggle(sender.tab);
+  if (message.type === 'hotkeySearch') search(message.text, sender.tab);
   if (message.type === 'hotkeyPin') togglePin(sender.tab);
   if (message.type === 'hotkeyReopen') reopen(sender.tab);
   if (message.type === 'inPopup?') tellIfInPopup(sender.tab.id, { documentId: sender.documentId });
@@ -127,23 +128,53 @@ chrome.windows.onBoundsChanged.addListener(async ({ id }) => {
   if (tab) promote(tab);
 });
 
-chrome.contextMenus.onClicked.addListener(({ menuItemId }, tab) => {
-  if (menuItemId === 'openPage') openPage(tab);
-  if (menuItemId === 'promote') promote(tab);
-  if (menuItemId === 'pin') togglePin(tab);
+chrome.contextMenus.onClicked.addListener(async ({ menuItemId, linkUrl, srcUrl, selectionText, frameId = 0 }, clickedTab) => {
+  // A click inside a PDF viewer can come without a real tab. It was in the tab in front.
+  const hasTab = clickedTab?.id >= 0;
+  const tab = hasTab ? clickedTab : (await chrome.tabs.query({ active: true, lastFocusedWindow: true }))[0];
+  if (menuItemId === 'openPage') return openPage(tab);
+  if (menuItemId === 'promote') return promote(tab);
+  if (menuItemId === 'pin') return togglePin(tab);
+  // A page without content scripts has no pointer position to give, and the page around a PDF viewer an old one.
+  const pointer = hasTab
+    ? await chrome.tabs.sendMessage(tab.id, { type: 'menuPointer?' }, { frameId }).catch(() => undefined)
+    : undefined;
+  // OPEN-2: an image inside a link opens the link.
+  const url = linkUrl ?? srcUrl;
+  if (menuItemId === 'openTarget') {
+    // The browser offers the item for the address of an image, whatever the link around it is.
+    if (isWebUrl(url)) openPopup({ url }, 'link', tab, pointer);
+    await showProblem(tab.id, isWebUrl(url) ? '' : 'The link of this image is not a web address, so it cannot open in a popup.');
+  }
+  if (menuItemId.startsWith('engine-')) search(selectionText, tab, Number(menuItemId.slice('engine-'.length)), pointer);
 });
 
-// The browser keeps the context menu, with what is visible in it, while the worker is stopped and
-// after a restart. It has no event before the menu opens, so the items follow the focused window.
-chrome.runtime.onInstalled.addListener(async () => {
-  await chrome.contextMenus.removeAll();
-  chrome.contextMenus.create({ id: 'openPage', title: 'Open page in popup', contexts: ['page'], visible: false });
-  const contexts = ['page', 'selection', 'link', 'editable', 'image', 'video', 'audio'];
-  chrome.contextMenus.create({ id: 'promote', title: 'Move popup to a tab', contexts, visible: false });
-  chrome.contextMenus.create({ id: 'pin', title: 'Pin popup', contexts, visible: false });
-  updateMenu();
+chrome.action.onClicked.addListener(async (tab) => {
+  const { toolbarIcon, engines } = await loadSettings();
+  if (toolbarIcon === 'options') return chrome.runtime.openOptionsPage();
+  if (toolbarIcon === 'page') return openPage(tab);
+  // A page without content scripts gives an error, a page with nothing selected no answer.
+  const text = await chrome.tabs.sendMessage(tab.id, { type: 'selection?' }).catch(() => undefined);
+  let problem = '';
+  if (!engines.length) problem = 'No engine to search with. Add one on the options page.';
+  else if (!text) problem = 'No selected text to search. Poplet cannot read browser pages or extension stores.';
+  await showProblem(tab.id, problem);
+  if (!problem) await search(text, tab);
 });
-chrome.runtime.onStartup.addListener(() => updateMenu());
+
+// A click that does nothing says why on the icon of its tab, until a click that works or another page.
+async function showProblem(tabId, problem) {
+  await chrome.action.setBadgeText({ tabId, text: problem ? '!' : '' });
+  await chrome.action.setTitle({ tabId, title: problem });
+}
+
+// The browser keeps the context menu, with the items that are in it, while the worker is stopped and
+// after a restart. It has no event before the menu opens, so the items follow the focused window.
+chrome.runtime.onInstalled.addListener(() => buildMenu());
+chrome.runtime.onStartup.addListener(() => buildMenu());
+chrome.storage.sync.onChanged.addListener(({ contextMenu, engines }) => {
+  if (contextMenu || engines) buildMenu();
+});
 chrome.windows.onFocusChanged.addListener((windowId) => {
   if (windowId === chrome.windows.WINDOW_ID_NONE) return;
   updateMenu(windowId);
@@ -156,15 +187,50 @@ chrome.storage.session.onChanged.addListener(({ popups }) => {
   if (popups) updateMenu();
 });
 
+// Makes the items that the options ask for. In one queue with their updates, so that no item is made
+// twice and the last build wins.
+function buildMenu() {
+  return navigator.locks.request('menu', async () => {
+    const { contextMenu, engines } = await loadSettings();
+    await chrome.contextMenus.removeAll();
+    if (!contextMenu) return;
+    chrome.contextMenus.create({
+      id: 'openTarget',
+      title: 'Open in popup',
+      contexts: ['link', 'image'],
+      targetUrlPatterns: ['http://*/*', 'https://*/*'],
+    });
+    // ENG-1: one engine is one item, several are a submenu.
+    const parentId = engines.length > 1 ? 'search' : undefined;
+    if (parentId) chrome.contextMenus.create({ id: parentId, title: 'Search in popup', contexts: ['selection'] });
+    engines.forEach(({ name }, index) => chrome.contextMenus.create({
+      id: `engine-${index}`, parentId, title: parentId ? menuTitle(name) : `Search with ${menuTitle(name)}`, contexts: ['selection'],
+    }));
+    await showForWindow();
+  });
+}
+
 // Offers what fits the focused window. Runs one at a time, so that the last change of focus wins.
 function updateMenu(windowId) {
-  return navigator.locks.request('menu', async () => {
-    const { id, type } = await (windowId ? chrome.windows.get(windowId) : chrome.windows.getLastFocused());
-    const popups = await getPopups();
-    await chrome.contextMenus.update('openPage', { visible: type === 'normal' });
-    await chrome.contextMenus.update('promote', { visible: id in popups });
-    await chrome.contextMenus.update('pin', { visible: id in popups, title: popups[id]?.pinned ? 'Unpin popup' : 'Pin popup' });
-  });
+  return navigator.locks.request('menu', () => showForWindow(windowId));
+}
+
+async function showForWindow(windowId) {
+  if (!(await loadSettings()).contextMenu) return;
+  const { id, type } = await (windowId ? chrome.windows.get(windowId) : chrome.windows.getLastFocused());
+  const popups = await getPopups();
+  await offer({ id: 'openPage', title: 'Open page in popup', contexts: ['page'] }, type === 'normal');
+  const contexts = ['page', 'selection', 'link', 'editable', 'image', 'video', 'audio'];
+  await offer({ id: 'promote', title: 'Move popup to a tab', contexts }, id in popups);
+  await offer({ id: 'pin', title: popups[id]?.pinned ? 'Unpin popup' : 'Pin popup', contexts }, id in popups);
+}
+
+// ENG-1: an item that does not fit is taken out, not hidden. The browser counts hidden items too when it
+// decides to put the items of an extension in a submenu.
+async function offer(item, fits) {
+  if (!fits) return chrome.contextMenus.remove(item.id).catch(() => {}); // rejects when it is not there
+  // Only the title can change. The update rejects when the item is not there.
+  await chrome.contextMenus.update(item.id, { title: item.title }).catch(() => chrome.contextMenus.create(item));
 }
 
 async function loadSettings() {
@@ -258,6 +324,12 @@ function updateFocusOrder(change) {
 
 async function toggle(tab) {
   if (!await promote(tab)) await openPage(tab);
+}
+
+// OPEN-2: opens a search for the text with the engine at this place in the list, if there is both.
+async function search(text, sourceTab, index = 0, pointer) {
+  const engine = (await loadSettings()).engines[index];
+  if (engine && isSearchable(text)) await openPopup({ url: engineUrl(engine.url, text) }, 'link', sourceTab, pointer);
 }
 
 async function togglePin({ id, windowId }) {
