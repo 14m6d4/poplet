@@ -37,6 +37,18 @@ function place(workArea, size, position, pointer) {
   return at(along('left', 'right', workArea.left, maxLeft), along('top', 'bottom', workArea.top, maxTop));
 }
 
+// This rectangle moved inside the work area, and shrunk if it is larger.
+function moveInside(workArea, rect) {
+  const width = Math.min(rect.width, workArea.width);
+  const height = Math.min(rect.height, workArea.height);
+  return {
+    left: Math.min(Math.max(rect.left, workArea.left), workArea.left + workArea.width - width),
+    top: Math.min(Math.max(rect.top, workArea.top), workArea.top + workArea.height - height),
+    width,
+    height,
+  };
+}
+
 // True when a popup of the size before was given another size by hand. A new height that fills the
 // work area is a snap; a popup that already had that height can still get another width.
 function isResize(before, { width, height, state }, workArea) {
@@ -44,4 +56,4 @@ function isResize(before, { width, height, state }, workArea) {
     && (height < workArea.height || height === before.height);
 }
 
-if (typeof module === 'object') module.exports = { displayOf, isResize, place };
+if (typeof module === 'object') module.exports = { displayOf, isResize, moveInside, place };

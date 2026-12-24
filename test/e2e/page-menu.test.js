@@ -1,20 +1,11 @@
-const { test, expect, popups, windows, focusWindow, openLinkPopup, popupIds, useEngines, searches } = require('./fixtures.js');
+const { test, expect, popups, windows, focusWindow, clickMenu, openLinkPopup, popupIds, useEngines, searches } = require('./fixtures.js');
 
 test.beforeEach(async ({ page, site, worker }) => {
   await page.goto(`${site}/form.html`);
 });
 
-// Clicks an item of the context menu, which no test can do by hand. The info is what the browser tells
-// about the link, image or selection under the pointer.
-function clickMenu(worker, menuItemId, windowId, info = {}) {
-  return worker.evaluate(async ([item, id, about]) => {
-    const [tab] = await chrome.tabs.query({ windowId: id, active: true });
-    chrome.contextMenus.onClicked.dispatch({ menuItemId: item, ...about }, tab);
-  }, [menuItemId, windowId, info]);
-}
-
 // The items the browser has, out of these. It only lets an item be changed that is there.
-function itemsThere(worker, ids = ['openPage', 'promote', 'openTarget', 'search', 'engine-0', 'engine-1']) {
+function itemsThere(worker, ids = ['openPage', 'promote', 'pin', 'openTarget', 'search', 'engine-0', 'engine-1']) {
   return worker.evaluate(async (items) => {
     const there = await Promise.all(items.map((id) => chrome.contextMenus.update(id, {}).then(() => true, () => false)));
     return items.filter((id, index) => there[index]);
@@ -22,15 +13,19 @@ function itemsThere(worker, ids = ['openPage', 'promote', 'openTarget', 'search'
 }
 
 // The items that depend on the window in front, out of what the browser has.
-const pageItems = (worker) => itemsThere(worker, ['openPage', 'promote']);
+const pageItems = (worker) => itemsThere(worker, ['openPage', 'promote', 'pin']);
 
 // No API tells what the items are, so the service worker keeps what it creates. Call this again after
 // a stop of the worker.
 async function watchItems(worker) {
   await worker.evaluate(() => {
     globalThis.items = new Map();
-    const { create, remove, removeAll } = chrome.contextMenus;
+    const { create, update, remove, removeAll } = chrome.contextMenus;
     chrome.contextMenus.create = (item, ...rest) => { items.set(item.id, item); return create(item, ...rest); };
+    chrome.contextMenus.update = async (id, changes) => {
+      await update(id, changes);
+      if (items.has(id)) items.set(id, { ...items.get(id), ...changes });
+    };
     chrome.contextMenus.remove = (id) => { items.delete(id); return remove(id); };
     chrome.contextMenus.removeAll = () => { items.clear(); return removeAll(); };
   });
@@ -63,14 +58,14 @@ test('OPEN-3, ACT-1: a page is offered the popup and a popup is offered the tab,
 
   await page.keyboard.press('Alt+P');
   await expect.poll(() => popups(worker)).toHaveLength(1);
-  await expect.poll(() => pageItems(worker)).toEqual(['promote']);
+  await expect.poll(() => pageItems(worker)).toEqual(['promote', 'pin']);
 
   await stopWorker();
   await options.evaluate(() => { chrome.runtime.sendMessage({ type: 'wake' }); }); // evaluate() on a stopped worker waits
   await focusWindow(worker, source.id);
   await expect.poll(() => pageItems(worker)).toEqual(['openPage']);
   await focusWindow(worker, (await popups(worker))[0].id);
-  await expect.poll(() => pageItems(worker)).toEqual(['promote']);
+  await expect.poll(() => pageItems(worker)).toEqual(['promote', 'pin']);
 });
 
 test('OPEN-3: the context menu is right again after a browser restart', async ({ worker }) => {
@@ -184,7 +179,7 @@ test('ENG-1, OPEN-1: selected text, a link and an image each have one item at th
   const [source] = await windows(worker);
   const { id } = await openLinkPopup(page, worker, `${site}/target`);
   await focusWindow(worker, id);
-  await expect.poll(() => itemsFor(worker, 'page')).toEqual(['Move popup to a tab']);
+  await expect.poll(() => itemsFor(worker, 'page')).toEqual(['Move popup to a tab', 'Pin popup']);
   await focusWindow(worker, source.id);
   // Until auto-close is done, headless Chromium names the popup as the last focused window.
   await expect.poll(() => popupIds(worker)).toEqual([]);
@@ -220,6 +215,29 @@ test('OPEN-1, SET-1: the context menu can be turned off, all of it, and on again
   await expect.poll(() => pageItems(worker)).toEqual(['openPage']);
 });
 
+test('OPEN-1, ACT-2: a menu that is off stays off when a popup is pinned, and is right about the pin when it is on again', async ({ page, site, worker }) => {
+  await watchItems(worker);
+  const { popup, id } = await openLinkPopup(page, worker, `${site}/one`);
+  await focusWindow(worker, id);
+  await expect.poll(() => itemsFor(worker, 'page')).toEqual(['Move popup to a tab', 'Pin popup']);
+  await worker.evaluate(() => chrome.storage.sync.set({ contextMenu: false }));
+  await expect.poll(() => itemsThere(worker)).toEqual([]);
+  await popup.keyboard.press('Alt+K');
+  await expect.poll(() => popup.title()).toBe('📌 /one');
+  await popup.waitForTimeout(500);
+  expect(await itemsThere(worker)).toEqual([]);
+
+  await worker.evaluate(() => chrome.storage.sync.set({ contextMenu: true }));
+  await expect.poll(() => itemsFor(worker, 'page')).toEqual(['Move popup to a tab', 'Unpin popup']);
+});
+
+test('ACT-2: the context menu pins a popup from inside a PDF viewer, where a click has no tab', async ({ page, site, worker }) => {
+  const { id } = await openLinkPopup(page, worker, `${site}/titled.pdf`);
+  await focusWindow(worker, id);
+  await worker.evaluate(() => chrome.contextMenus.onClicked.dispatch({ menuItemId: 'pin' }));
+  await expect.poll(() => worker.evaluate(async (windowId) => (await chrome.tabs.query({ windowId }))[0].title, id)).toBe('📌 My paper');
+});
+
 test('OPEN-1: the context menu keeps working and follows the engines after the service worker was stopped', async ({ site, options, worker, stopWorker }) => {
   await useEngines(worker, site);
   const [source] = await windows(worker);
@@ -232,7 +250,7 @@ test('OPEN-1: the context menu keeps working and follows the engines after the s
   await stopWorker();
   // From the options page, so that only the browser's event can start the worker again.
   await options.evaluate((url) => chrome.storage.sync.set({ engines: [{ name: 'Only', url }] }), `${site}/only?q=%s`);
-  await expect.poll(() => itemsThere(options)).toEqual(['promote', 'openTarget', 'engine-0']); // the popup is in front
+  await expect.poll(() => itemsThere(options)).toEqual(['promote', 'pin', 'openTarget', 'engine-0']); // the popup is in front
 });
 
 test('OPEN-1: a browser restart builds the context menu again', async ({ worker }) => {
@@ -242,13 +260,26 @@ test('OPEN-1: a browser restart builds the context menu again', async ({ worker 
   await expect.poll(() => itemsThere(worker)).toHaveLength(5);
 });
 
-test('CLOSE-4: the context menu offers neither page action in a foreign popup and changes nothing there', async ({ page, worker }) => {
+test('CLOSE-4: the context menu offers no page or popup action in a foreign popup and changes nothing there', async ({ page, worker }) => {
   await page.evaluate(() => { open('/sign-in', '', 'popup,width=400,height=400'); });
   await expect.poll(() => popups(worker)).toHaveLength(1);
   const before = await popups(worker);
   await focusWindow(worker, before[0].id);
   await expect.poll(() => pageItems(worker)).toEqual([]);
-  for (const item of ['openPage', 'promote']) await clickMenu(worker, item, before[0].id);
+  for (const item of ['openPage', 'promote', 'pin']) await clickMenu(worker, item, before[0].id);
   await page.waitForTimeout(500);
   expect((await popups(worker)).map(({ id }) => id)).toEqual([before[0].id]);
+});
+
+test('ACT-2: the context menu of a popup pins and unpins it, and says which', async ({ page, site, worker }) => {
+  await watchItems(worker);
+  const { popup, id } = await openLinkPopup(page, worker, `${site}/one`);
+  const label = () => worker.evaluate(() => items.get('pin')?.title);
+  await expect.poll(label).toBe('Pin popup');
+  await clickMenu(worker, 'pin', id);
+  await expect.poll(() => popup.title()).toBe('📌 /one');
+  await expect.poll(label).toBe('Unpin popup');
+  await clickMenu(worker, 'pin', id);
+  await expect.poll(() => popup.title()).toBe('/one');
+  await expect.poll(label).toBe('Pin popup');
 });

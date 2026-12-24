@@ -29,13 +29,17 @@ function copyWithDisplay() {
 }
 
 const test = base.extend({
-  // Serves test/e2e/pages; any other path answers with a page titled after it.
+  // Serves test/e2e/pages; any other path answers with a page titled after it. The title of /slow-title comes late.
   site: [async ({}, use) => {
     const server = http.createServer((request, response) => {
       const { pathname } = new URL(request.url, 'http://localhost');
       const file = path.join(pagesPath, path.basename(pathname));
       const exists = pathname !== '/' && fs.existsSync(file);
-      response.setHeader('content-type', pathname.endsWith('.svg') ? 'image/svg+xml' : 'text/html');
+      response.setHeader('content-type', { '.svg': 'image/svg+xml', '.pdf': 'application/pdf' }[path.extname(pathname)] ?? 'text/html');
+      if (pathname === '/slow-title') {
+        response.write('<!doctype html><meta charset="utf-8"><script>window.early = 1</script>');
+        return setTimeout(() => response.end('<title>Slow</title><h1>Slow</h1>'), 500);
+      }
       response.end(exists ? fs.readFileSync(file) : `<!doctype html><title>${pathname}</title><h1>${pathname}</h1>`);
     });
     await new Promise((resolve) => server.listen(0, resolve));
@@ -188,6 +192,15 @@ async function searches(worker) {
   return (await popups(worker)).map(({ url }) => [new URL(url).pathname, new URL(url).searchParams.get('q')]);
 }
 
+// Clicks an item of the context menu, which no test can do by hand. The info is what the browser tells
+// about the link, image or selection under the pointer.
+function clickMenu(worker, menuItemId, windowId, info = {}) {
+  return worker.evaluate(async ([item, id, about]) => {
+    const [tab] = await chrome.tabs.query({ windowId: id, active: true });
+    chrome.contextMenus.onClicked.dispatch({ menuItemId: item, ...about }, tab);
+  }, [menuItemId, windowId, info]);
+}
+
 // Opens a link popup with a Shift+click in the page, waits until it is on record, and gives its
 // Playwright page and its window id.
 async function openLinkPopup(page, worker, url) {
@@ -202,8 +215,14 @@ async function openLinkPopup(page, worker, url) {
   const popup = await opened;
   await popup.waitForURL(url);
   await ready(popup);
-  await expect.poll(async () => (await popupIds(worker)).length).toBe(before.length + 1);
-  return { popup, id: (await popupIds(worker)).find((id) => !before.includes(id)) };
+  return { popup, id: await newPopupId(worker, before) };
+}
+
+// The id of the popup that came on record. It is not counted, because one that has just closed can still be in `before`.
+async function newPopupId(worker, before) {
+  let id;
+  await expect.poll(async () => { id = (await popupIds(worker)).find((id) => !before.includes(id)); return id; }).toBeTruthy();
+  return id;
 }
 
 // Adds an iframe that shows frame.html to a page and gives its content. Playwright now and then waits
@@ -231,13 +250,18 @@ function popupIds(worker) {
 // key and click to the page, and only a test is fast enough to make one.
 async function ready(page) {
   const session = await page.context().newCDPSession(page);
-  const worlds = [];
-  session.on('Runtime.executionContextCreated', ({ context }) => { if (context.name === 'Poplet') worlds.push(context.id); });
+  const worlds = new Set();
+  session.on('Runtime.executionContextCreated', ({ context }) => { if (context.name === 'Poplet') worlds.add(context.id); });
+  session.on('Runtime.executionContextDestroyed', ({ executionContextId }) => worlds.delete(executionContextId));
+  session.on('Runtime.executionContextsCleared', () => worlds.clear());
   await session.send('Runtime.enable');
-  for (const contextId of worlds) {
-    await expect.poll(async () => (await session.send('Runtime.evaluate', { contextId, expression: 'Boolean(settings)' })).result.value).toBe(true);
-  }
+  await expect.poll(async () => {
+    const answers = await Promise.all([...worlds].map((contextId) => session
+      .send('Runtime.evaluate', { contextId, expression: 'Boolean(settings)' })
+      .catch(() => undefined))); // the PDF viewer replaces the document, and its world with it
+    return answers.every((answer) => answer?.result.value);
+  }).toBe(true);
   await session.detach();
 }
 
-module.exports = { test, expect, windows, popups, focusWindow, ready, openLinkPopup, popupIds, addFrame, useEngines, searches };
+module.exports = { test, expect, windows, popups, focusWindow, clickMenu, ready, openLinkPopup, newPopupId, popupIds, addFrame, useEngines, searches };
