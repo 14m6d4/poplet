@@ -16,6 +16,7 @@ const SETTINGS = {
   promoteOnMaximize: { fallback: true, isValid: isBoolean },
   hotkeyToggle: { fallback: 'Alt+P', isValid: isHotkey },
   hotkeyPin: { fallback: 'Alt+K', isValid: isHotkey },
+  hotkeyReopen: { fallback: 'Alt+Z', isValid: isHotkey },
   position: {
     fallback: 'pointer',
     isValid: isOneOf('pointer', 'centre', 'top', 'bottom', 'left', 'right', 'top-left', 'top-right', 'bottom-left', 'bottom-right'),

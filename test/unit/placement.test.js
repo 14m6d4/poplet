@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { displayOf, isResize, place } = require('../../extension/lib/placement.js');
+const { displayOf, isResize, moveInside, place } = require('../../extension/lib/placement.js');
 
 const primary = { bounds: { left: 0, top: 0, width: 1920, height: 1080 }, workArea: { left: 0, top: 0, width: 1920, height: 1040 } };
 const leftOfPrimary = { bounds: { left: -1600, top: -200, width: 1600, height: 900 }, workArea: { left: -1600, top: -200, width: 1600, height: 860 } };
@@ -96,4 +96,14 @@ test('POS-2: snapping to the full height is not a resize, unless the popup alrea
     assert.equal(isResize({ width: 900, height: 900 }, { width: 960, height, state: 'normal' }, workArea), false);
   }
   assert.equal(isResize({ width: 900, height: 1040 }, { width: 700, height: 1040, state: 'normal' }, workArea), true);
+});
+
+test('ACT-3, POS-1: a remembered place is moved inside the work area, and shrunk if it is larger', () => {
+  const cases = [
+    ['inside', { left: -1500, top: -100, ...small }, { left: -1500, top: -100, ...small }],
+    ['past the top left', { left: -1700, top: -300, ...small }, { left: -1600, top: -200, ...small }],
+    ['past the bottom right', { left: 3000, top: 2000, ...small }, { left: -400, top: 360, ...small }],
+    ['larger', { left: 100, top: 100, width: 5000, height: 4000 }, leftOfPrimary.workArea],
+  ];
+  for (const [name, before, after] of cases) assert.deepEqual(moveInside(leftOfPrimary.workArea, before), after, name);
 });
