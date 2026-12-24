@@ -227,6 +227,7 @@ test('OPEN-1: the context menu keeps working and follows the engines after the s
   await options.evaluate(() => { chrome.runtime.sendMessage({ type: 'wake' }); }); // evaluate() on a stopped worker waits
   await clickMenu(worker, 'engine-1', source.id, { selectionText: 'after a stop' });
   await expect.poll(() => searches(worker)).toEqual([['/second', 'after a stop']]);
+  await expect.poll(() => popupIds(worker)).toHaveLength(1); // the page can load before the popup is on record
 
   await stopWorker();
   // From the options page, so that only the browser's event can start the worker again.
