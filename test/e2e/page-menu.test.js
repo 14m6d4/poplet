@@ -110,6 +110,18 @@ test('POS-1, OPEN-1: a popup from the context menu opens next to where the menu 
   await expect.poll(() => popups(worker)).toMatchObject([{ left: x + 10, top: Math.min(y, area.top + area.height - 900) }]);
 });
 
+test('POS-1, OPEN-3: a page that the context menu turns into a popup opens next to where the menu was', async ({ context, page, worker }) => {
+  await context.newPage(); // keeps the source window open
+  await page.bringToFront();
+  const [source] = await windows(worker);
+  const area = await workArea(worker);
+  await page.evaluate(() => addEventListener('contextmenu', (event) => { window.at = [event.screenX, event.screenY]; }));
+  await page.mouse.click(50, 300, { button: 'right' });
+  const [x, y] = await page.evaluate(() => window.at);
+  await clickMenu(worker, 'openPage', source.id);
+  await expect.poll(() => popups(worker)).toMatchObject([{ left: x + 10, top: Math.min(y, area.top + area.height - 900) }]);
+});
+
 // Edge shows a PDF in a guest of its own, and the browser gives a click in there no real tab.
 for (const [name, noTab] of [['a tab without an id', { id: -1, windowId: -1, incognito: false }], ['no tab', undefined]]) {
   test(`OPEN-1, POS-1: the context menu opens links and searches from a PDF viewer, where a click has ${name}`, async ({ page, site, worker }) => {
