@@ -10,9 +10,9 @@ chrome.runtime.onMessage.addListener((message, sender) => {
   if (message.type === 'closePopup') closePopup(sender.tab.windowId);
 });
 
-chrome.windows.onRemoved.addListener((windowId) => {
-  updatePopups(({ [windowId]: closed, ...others }) => others);
-});
+// The tab of a popup goes before its window does.
+chrome.tabs.onRemoved.addListener((tabId, { windowId }) => forgetPopup(windowId));
+chrome.windows.onRemoved.addListener(forgetPopup);
 
 chrome.windows.onFocusChanged.addListener((windowId) => {
   if (windowId !== chrome.windows.WINDOW_ID_NONE) onFocus(windowId, Date.now());
@@ -21,7 +21,9 @@ chrome.windows.onFocusChanged.addListener((windowId) => {
 chrome.tabs.onCreated.addListener((tab) => {
   const createdAt = Date.now();
   // Not in the queue: a popup that closes itself right after opening the tab is soon off the record.
-  const lookups = Promise.all([getPopups(), chrome.tabs.get(tab.id), chrome.tabs.query({})]);
+  // Under the lock of the record, so that a popup whose tab went before this one came is already off it.
+  const popupsNow = navigator.locks.request('popups', getPopups);
+  const lookups = Promise.all([popupsNow, chrome.tabs.get(tab.id), chrome.tabs.query({})]);
   inOrder(async () => onTabCreated(createdAt, ...await lookups));
 });
 
@@ -60,10 +62,11 @@ async function onFocus(windowId, focusedAt) {
 // The tab comes from tabs.get, because Edge leaves openerTabId out of the event.
 async function onTabCreated(createdAt, popupsBefore, { id, windowId, active, incognito, openerTabId }, openTabs) {
   const popups = Object.entries({ ...popupsBefore, ...await getPopups() });
-  // A tab forgets its opener when that one closes. Then it was the popup that is on record without a tab.
+  // A tab forgets its opener when that one closes. Then it was the popup that was on record when the tab came,
+  // has no tab now, and was not being closed by Poplet: that is the user going back.
   const [openerId] = (openerTabId
     ? popups.find(([, { tabId }]) => tabId === openerTabId)
-    : Object.entries(popupsBefore).find(([popupId]) => !openTabs.some((tab) => tab.windowId === Number(popupId)))) ?? [];
+    : Object.entries(popupsBefore).find(([popupId, { closing }]) => !closing && !openTabs.some((tab) => tab.windowId === Number(popupId)))) ?? [];
   if (!openerId) return;
   if ((await chrome.windows.get(windowId)).type !== 'normal') return;
   await updateStored(chrome.storage.session, 'popupTabCreatedAt', 0, () => createdAt);
@@ -81,7 +84,9 @@ async function onTabCreated(createdAt, popupsBefore, { id, windowId, active, inc
 }
 
 async function closePopup(windowId) {
-  if (windowId in await getPopups()) await chrome.windows.remove(windowId);
+  if (!(windowId in await getPopups())) return;
+  await updatePopups(({ [windowId]: popup, ...others }) => (popup ? { ...others, [windowId]: { ...popup, closing: true } } : others));
+  await chrome.windows.remove(windowId);
 }
 
 async function autoClose(popups) {
@@ -90,7 +95,7 @@ async function autoClose(popups) {
   for (const { id, state, tabs } of await chrome.windows.getAll({ populate: true })) {
     if (popups[id]?.kind !== 'link' || state === 'minimized') continue;
     if (settings.keepAudible && tabs.some((tab) => tab.audible)) continue;
-    chrome.windows.remove(id);
+    closePopup(id);
   }
 }
 
@@ -98,9 +103,14 @@ async function getPopups() {
   return (await chrome.storage.session.get({ popups: {} })).popups;
 }
 
-// Open popups by window id: { kind: 'link', sourceWindowId, tabId }. A popup that is not in here is foreign.
+// Open popups by window id: { kind: 'link', sourceWindowId, tabId }, with closing: true once Poplet closes it.
+// A popup that is not in here is foreign.
 function updatePopups(change) {
   return updateStored(chrome.storage.session, 'popups', {}, change);
+}
+
+function forgetPopup(windowId) {
+  return updatePopups(({ [windowId]: closed, ...others }) => others);
 }
 
 // Opens a popup that shows { url }, or takes over the live tab { tabId }.

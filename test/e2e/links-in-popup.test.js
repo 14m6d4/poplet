@@ -36,6 +36,18 @@ test('OPEN-4: a tab that a popup opens by script becomes a link popup, and the f
   await expect.poll(() => popups(worker)).toEqual([]);
 });
 
+// A tab forgets its opener when that one closes. This makes the next popup close after a new tab is reported, but
+// before the extension has looked that tab up.
+function answerLookupsAfterClose(worker) {
+  return worker.evaluate(() => {
+    const closed = new Promise((resolve) => chrome.tabs.onRemoved.addListener(resolve));
+    for (const name of ['get', 'query']) {
+      const lookUp = chrome.tabs[name];
+      chrome.tabs[name] = async (...args) => { await closed; return lookUp(...args); };
+    }
+  });
+}
+
 for (const stopped of [false, true]) {
   test(`OPEN-4: a tab becomes a link popup when its opener closes at once${stopped ? ', with the service worker stopped' : ''}`, async ({ page, site, worker, options, stopWorker }) => {
     await page.bringToFront();
@@ -51,14 +63,44 @@ for (const stopped of [false, true]) {
 
 test('OPEN-4: a tab becomes a link popup when its opener is gone before it can be looked up', async ({ page, site, worker }) => {
   const { id } = await openLinkPopup(page, worker, `${site}/one`);
-  // Edge leaves openerTabId out of tabs.onCreated, and a tab forgets its opener when that one closes.
+  await answerLookupsAfterClose(worker);
+  await worker.evaluate(async ([popupId, windowId, url]) => {
+    await chrome.tabs.create({ windowId, url });
+    await chrome.windows.remove(popupId);
+  }, [id, normalId, `${site}/two`]);
+  await expect.poll(() => popups(worker)).toMatchObject([{ url: `${site}/two` }]);
+  await expect.poll(() => tabsOf(worker, normalId)).toEqual([{ url: `${site}/source`, active: true }]);
+});
+
+test('OPEN-4: a tab the user opens while a popup is closing stays a tab', async ({ page, site, worker }) => {
+  const { id } = await openLinkPopup(page, worker, `${site}/one`);
+  // The new tab is reported right after the popup's tab has gone, before the popup's window has.
   await worker.evaluate(async ([popupId, windowId, url]) => {
     const tab = await chrome.tabs.create({ windowId, url });
     chrome.tabs.onRemoved.addListener(() => chrome.tabs.onCreated.dispatch(tab));
     await chrome.windows.remove(popupId);
   }, [id, normalId, `${site}/two`]);
-  await expect.poll(() => popups(worker)).toMatchObject([{ url: `${site}/two` }]);
-  await expect.poll(() => tabsOf(worker, normalId)).toEqual([{ url: `${site}/source`, active: true }]);
+  await expect.poll(() => popupIds(worker)).not.toContain(id);
+  await page.waitForTimeout(300);
+  expect(await popups(worker)).toEqual([]);
+  expect(await tabsOf(worker, normalId)).toHaveLength(2);
+});
+
+test('OPEN-4, CLOSE-1: a tab the user opens while auto-close is closing a popup stays a tab', async ({ page, site, worker }) => {
+  const { id } = await openLinkPopup(page, worker, `${site}/one`);
+  await answerLookupsAfterClose(worker);
+  await worker.evaluate(([windowId, url]) => {
+    const remove = chrome.windows.remove;
+    chrome.windows.remove = async (popupId) => {
+      await chrome.tabs.create({ windowId, url });
+      await remove(popupId);
+    };
+  }, [normalId, `${site}/two`]);
+  await focusWindow(worker, normalId);
+  await expect.poll(() => popupIds(worker)).not.toContain(id);
+  await page.waitForTimeout(300);
+  expect(await popups(worker)).toEqual([]);
+  expect(await tabsOf(worker, normalId)).toHaveLength(2);
 });
 
 test('OPEN-4: a tab the user opens while a popup is open stays a tab', async ({ page, site, worker }) => {
