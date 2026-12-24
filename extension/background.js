@@ -141,7 +141,11 @@ chrome.contextMenus.onClicked.addListener(async ({ menuItemId, linkUrl, srcUrl, 
     : undefined;
   // OPEN-2: an image inside a link opens the link.
   const url = linkUrl ?? srcUrl;
-  if (menuItemId === 'openTarget' && isWebUrl(url)) openPopup({ url }, 'link', tab, pointer);
+  if (menuItemId === 'openTarget') {
+    // The browser offers the item for the address of an image, whatever the link around it is.
+    if (isWebUrl(url)) openPopup({ url }, 'link', tab, pointer);
+    await showProblem(tab.id, isWebUrl(url) ? '' : 'The link of this image is not a web address, so it cannot open in a popup.');
+  }
   if (menuItemId.startsWith('engine-')) search(selectionText, tab, Number(menuItemId.slice('engine-'.length)), pointer);
 });
 
@@ -154,11 +158,15 @@ chrome.action.onClicked.addListener(async (tab) => {
   let problem = '';
   if (!engines.length) problem = 'No engine to search with. Add one on the options page.';
   else if (!text) problem = 'No selected text to search. Poplet cannot read browser pages or extension stores.';
-  // A click that does nothing says why on the icon of its tab, until a click that works or another page.
-  await chrome.action.setBadgeText({ tabId: tab.id, text: problem ? '!' : '' });
-  await chrome.action.setTitle({ tabId: tab.id, title: problem });
+  await showProblem(tab.id, problem);
   if (!problem) await search(text, tab);
 });
+
+// A click that does nothing says why on the icon of its tab, until a click that works or another page.
+async function showProblem(tabId, problem) {
+  await chrome.action.setBadgeText({ tabId, text: problem ? '!' : '' });
+  await chrome.action.setTitle({ tabId, title: problem });
+}
 
 // The browser keeps the context menu, with the items that are in it, while the worker is stopped and
 // after a restart. It has no event before the menu opens, so the items follow the focused window.

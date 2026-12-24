@@ -1,4 +1,4 @@
-const { test, expect, popups, windows, focusWindow, clickMenu, openLinkPopup, popupIds, useEngines, searches } = require('./fixtures.js');
+const { test, expect, popups, windows, focusWindow, clickMenu, openLinkPopup, popupIds, useEngines, searches, icon } = require('./fixtures.js');
 
 test.beforeEach(async ({ page, site, worker }) => {
   await page.goto(`${site}/form.html`);
@@ -131,6 +131,18 @@ test('OPEN-2: the context menu leaves a target that is not HTTP(S) alone', async
   await clickMenu(worker, 'openTarget', source.id, { srcUrl: 'data:image/svg+xml,<svg/>' });
   await page.waitForTimeout(500);
   expect(await popups(worker)).toEqual([]);
+});
+
+// The browser offers the item for the address of the image, and has no pattern that looks at the link around it.
+test('OPEN-2: the context menu says why it does not open an image in a link that is not HTTP(S), until a click that works', async ({ site, worker }) => {
+  const [source] = await windows(worker);
+  await clickMenu(worker, 'openTarget', source.id, { linkUrl: 'javascript:void(0)', srcUrl: `${site}/image.svg` });
+  await expect.poll(() => icon(worker)).toEqual({ badge: '!', title: 'The link of this image is not a web address, so it cannot open in a popup.' });
+  expect(await popups(worker)).toEqual([]);
+
+  await clickMenu(worker, 'openTarget', source.id, { linkUrl: `${site}/target`, srcUrl: `${site}/image.svg` });
+  await expect.poll(() => popups(worker)).toMatchObject([{ url: `${site}/target` }]);
+  await expect.poll(() => icon(worker)).toMatchObject({ badge: '' });
 });
 
 test('OPEN-2, ENG-1: the context menu searches the selected text with the engine that is picked', async ({ site, worker }) => {

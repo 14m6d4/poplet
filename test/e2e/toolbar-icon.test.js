@@ -1,4 +1,4 @@
-const { test, expect, popups, windows, addFrame, useEngines, searches } = require('./fixtures.js');
+const { test, expect, popups, windows, addFrame, useEngines, searches, icon } = require('./fixtures.js');
 
 test.beforeEach(async ({ page, site, worker }) => {
   await useEngines(worker, site);
@@ -11,15 +11,6 @@ async function clickIcon(worker) {
   await worker.evaluate(async (windowId) => {
     const [tab] = await chrome.tabs.query({ windowId, active: true });
     chrome.action.onClicked.dispatch(tab);
-  }, id);
-}
-
-// What the icon says on the active tab of the first window.
-async function icon(worker) {
-  const [{ id }] = await windows(worker);
-  return worker.evaluate(async (windowId) => {
-    const [tab] = await chrome.tabs.query({ windowId, active: true });
-    return { badge: await chrome.action.getBadgeText({ tabId: tab.id }), title: await chrome.action.getTitle({ tabId: tab.id }) };
   }, id);
 }
 
