@@ -147,13 +147,13 @@ chrome.contextMenus.onClicked.addListener(async ({ menuItemId, linkUrl, srcUrl, 
   // A click inside a PDF viewer can come without a real tab. It was in the tab in front.
   const hasTab = clickedTab?.id >= 0;
   const tab = hasTab ? clickedTab : (await chrome.tabs.query({ active: true, lastFocusedWindow: true }))[0];
-  if (menuItemId === 'openPage') return openPage(tab);
   if (menuItemId === 'promote') return promote(tab);
   if (menuItemId === 'pin') return togglePin(tab);
   // A page without content scripts has no pointer position to give, and the page around a PDF viewer an old one.
   const pointer = hasTab
     ? await chrome.tabs.sendMessage(tab.id, { type: 'menuPointer?' }, { frameId }).catch(() => undefined)
     : undefined;
+  if (menuItemId === 'openPage') return openPage(tab, pointer);
   // OPEN-2: an image inside a link opens the link.
   const url = linkUrl ?? srcUrl;
   if (menuItemId === 'openTarget') {
@@ -354,11 +354,11 @@ async function togglePin({ id, windowId }) {
 }
 
 // Turns a tab of a normal window into a page popup.
-async function openPage(tab) {
+async function openPage(tab, pointer) {
   if ((await chrome.windows.get(tab.windowId)).type !== 'normal') return;
   const { duplicatePage } = await loadSettings();
   const { id } = duplicatePage ? await chrome.tabs.duplicate(tab.id) : tab;
-  await openPopup({ tabId: id }, 'page', tab);
+  await openPopup({ tabId: id }, 'page', tab, pointer);
 }
 
 // Moves the tab of a popup into a normal window. Resolves false when the tab is not in a popup.
