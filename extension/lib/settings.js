@@ -21,6 +21,11 @@ const MIN_SIZE = 200;
 const SETTINGS = {
   modifierClick: { fallback: true, isValid: isBoolean },
   modifier: { fallback: 'shift', isValid: isOneOf('shift', 'ctrl', 'alt') },
+  drag: { fallback: false, isValid: isBoolean },
+  doubleTap: { fallback: false, isValid: isBoolean },
+  longPress: { fallback: false, isValid: isBoolean },
+  // A shorter press would be an ordinary click.
+  longPressMs: { fallback: 600, isValid: isIntegerFrom(200, 5000) },
   blockedSites: { fallback: [], isValid: isSiteList },
   duplicatePage: { fallback: false, isValid: isBoolean },
   promoteOnMaximize: { fallback: true, isValid: isBoolean },

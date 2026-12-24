@@ -69,6 +69,14 @@ test('SET-1, ENG-1: one bad engine makes the list fall back, and no other settin
   assert.equal(readSettings({ toolbarIcon: 'popup' }).toolbarIcon, 'options');
 });
 
+test('SET-1, OPEN-1: drag, double-tap and long press are off by default, and a long press takes 600 ms', () => {
+  const { drag, doubleTap, longPress, longPressMs } = readSettings({});
+  assert.deepEqual({ drag, doubleTap, longPress, longPressMs }, { drag: false, doubleTap: false, longPress: false, longPressMs: 600 });
+  // A normal click would be a long press, or the timer of the browser would run out at once.
+  for (const value of [0, 199, 5001, '700', null]) assert.equal(readSettings({ longPressMs: value }).longPressMs, 600, String(value));
+  assert.equal(readSettings({ longPressMs: 1000 }).longPressMs, 1000);
+});
+
 test('SET-1, SITE-1: no site is blocked by default, and a list with anything but hostnames falls back', () => {
   assert.deepEqual(readSettings({}).blockedSites, []);
   assert.deepEqual(readSettings({ blockedSites: ['b.test', 'a.test'] }).blockedSites, ['b.test', 'a.test']);
