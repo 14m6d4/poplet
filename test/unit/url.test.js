@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { engineError, engineUrl, isWebUrl } = require('../../extension/lib/url.js');
+const { engineError, engineUrl, isSearchable, isWebUrl } = require('../../extension/lib/url.js');
 
 const template = 'https://example.com/?q=%s';
 
@@ -14,6 +14,11 @@ test('ENG-1: the text is percent-encoded and arrives unchanged', () => {
 
 test('ENG-1: the text is trimmed', () => {
   assert.equal(engineUrl(template, '  two words  '), 'https://example.com/?q=two%20words');
+});
+
+test('ENG-1, KEY-1: spaces and the bullets of a password field are not text to search', () => {
+  for (const text of ['words', ' a ', 'two • bullets']) assert.equal(isSearchable(text), true, text);
+  for (const text of ['', '  ', '•••••••', ' ••• ', undefined]) assert.equal(isSearchable(text), false, String(text));
 });
 
 test('ENG-1: every %s of a URL gets the text', () => {

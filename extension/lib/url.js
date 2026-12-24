@@ -6,6 +6,12 @@ function hostnameOf(url) {
   return URL.parse(url)?.hostname;
 }
 
+// False for nothing but spaces, and for a selection in a password field, which the browser gives as
+// bullets, also once the field has lost the focus.
+function isSearchable(text = '') {
+  return !/^[•\s]*$/.test(text);
+}
+
 // The address that searches an engine for this text. Split, because String.replace would expand $& and
 // $' in the text.
 function engineUrl(template, text) {
@@ -19,4 +25,4 @@ function engineError({ name, url }) {
   if (!isWebUrl(url)) return 'its URL must start with http:// or https://';
 }
 
-if (typeof module === 'object') module.exports = { engineError, engineUrl, hostnameOf, isWebUrl };
+if (typeof module === 'object') module.exports = { engineError, engineUrl, hostnameOf, isSearchable, isWebUrl };
