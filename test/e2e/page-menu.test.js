@@ -1,4 +1,4 @@
-const { test, expect, popups, windows, focusWindow } = require('./fixtures.js');
+const { test, expect, popups, windows, focusWindow, openLinkPopup, useEngines, searches } = require('./fixtures.js');
 
 test.beforeEach(async ({ page, site, worker }) => {
   await page.goto(`${site}/form.html`);
@@ -18,12 +18,39 @@ async function watchMenu(worker) {
 }
 const menu = (worker) => worker.evaluate(() => shown);
 
-// Clicks an item of the context menu, which no test can do by hand.
-function clickMenu(worker, menuItemId, windowId) {
-  return worker.evaluate(async ([item, id]) => {
+// Clicks an item of the context menu, which no test can do by hand. The info is what the browser tells
+// about the link, image or selection under the pointer.
+function clickMenu(worker, menuItemId, windowId, info = {}) {
+  return worker.evaluate(async ([item, id, about]) => {
     const [tab] = await chrome.tabs.query({ windowId: id, active: true });
-    chrome.contextMenus.onClicked.dispatch({ menuItemId: item }, tab);
-  }, [menuItemId, windowId]);
+    chrome.contextMenus.onClicked.dispatch({ menuItemId: item, ...about }, tab);
+  }, [menuItemId, windowId, info]);
+}
+
+// The items the browser has, out of these. It only lets an item be changed that is there.
+function itemsThere(worker, ids = ['openPage', 'promote', 'openTarget', 'search', 'engine-0', 'engine-1']) {
+  return worker.evaluate(async (items) => {
+    const there = await Promise.all(items.map((id) => chrome.contextMenus.update(id, {}).then(() => true, () => false)));
+    return items.filter((id, index) => there[index]);
+  }, ids);
+}
+
+// No API tells what the items are, so the service worker keeps what it creates. Call this again after
+// a stop of the worker.
+async function watchItems(worker) {
+  await worker.evaluate(() => {
+    globalThis.items = [];
+    const create = chrome.contextMenus.create.bind(chrome.contextMenus);
+    const removeAll = chrome.contextMenus.removeAll.bind(chrome.contextMenus);
+    chrome.contextMenus.create = (item) => { items.push(item); return create(item); };
+    chrome.contextMenus.removeAll = () => { items.length = 0; return removeAll(); };
+  });
+}
+
+// The items for selected text, apart from the one that promotes a popup.
+function selectionItems(worker) {
+  return worker.evaluate(() => items.filter(({ id, contexts }) => id !== 'promote' && contexts.includes('selection'))
+    .map(({ title, parentId }) => (parentId ? `${parentId} > ${title}` : title)));
 }
 
 test('OPEN-3, ACT-1: the context menu turns a page into a popup and back', async ({ context, page, site, worker }) => {
@@ -64,7 +91,111 @@ test('OPEN-3: the context menu is right again after a browser restart', async ({
   await expect.poll(() => menu(worker)).toEqual({ openPage: true, promote: false });
 });
 
-test('CLOSE-4: the context menu offers nothing in a foreign popup and changes nothing there', async ({ page, worker }) => {
+test('OPEN-1, OPEN-2: the context menu opens a link in a popup', async ({ context, page, site, worker }) => {
+  const [source] = await windows(worker);
+  await clickMenu(worker, 'openTarget', source.id, { linkUrl: `${site}/target` });
+  await expect.poll(() => popups(worker)).toMatchObject([{ url: `${site}/target` }]);
+});
+
+test('OPEN-1, OPEN-2: the context menu opens a bare image, and the link of an image that is in one', async ({ site, worker }) => {
+  const [source] = await windows(worker);
+  await clickMenu(worker, 'openTarget', source.id, { srcUrl: `${site}/image.svg` });
+  await expect.poll(() => popups(worker)).toMatchObject([{ url: `${site}/image.svg` }]);
+  await clickMenu(worker, 'openTarget', source.id, { linkUrl: `${site}/target`, srcUrl: `${site}/image.svg?linked` });
+  await expect.poll(async () => (await popups(worker)).map(({ url }) => url).sort()).toEqual([`${site}/image.svg`, `${site}/target`]);
+});
+
+test('OPEN-2: the context menu leaves a target that is not HTTP(S) alone', async ({ page, worker, site }) => {
+  const [source] = await windows(worker);
+  await clickMenu(worker, 'openTarget', source.id, { linkUrl: 'mailto:someone@example.com', srcUrl: `${site}/image.svg` });
+  await clickMenu(worker, 'openTarget', source.id, { srcUrl: 'data:image/svg+xml,<svg/>' });
+  await page.waitForTimeout(500);
+  expect(await popups(worker)).toEqual([]);
+});
+
+test('OPEN-2, ENG-1: the context menu searches the selected text with the engine that is picked', async ({ site, worker }) => {
+  await useEngines(worker, site);
+  const [source] = await windows(worker);
+  await clickMenu(worker, 'engine-1', source.id, { selectionText: '  C# & C++ 100% $&  ' });
+  await expect.poll(() => searches(worker)).toEqual([['/second', 'C# & C++ 100% $&']]);
+});
+
+test('OPEN-1, OPEN-4: the context menu opens links and searches from inside a popup', async ({ page, site, worker }) => {
+  await useEngines(worker, site);
+  const { id } = await openLinkPopup(page, worker, `${site}/popup-source`);
+  await clickMenu(worker, 'openTarget', id, { linkUrl: `${site}/from-popup` });
+  await expect.poll(() => popups(worker)).toHaveLength(2);
+  await clickMenu(worker, 'engine-0', id, { selectionText: 'words' });
+  await expect.poll(async () => (await popups(worker)).map(({ url }) => url).sort())
+    .toEqual([`${site}/first?q=words`, `${site}/from-popup`, `${site}/popup-source`]);
+});
+
+test('ENG-1: one engine gives one item for selected text, several give a submenu in the order of the list', async ({ site, worker }) => {
+  await watchItems(worker);
+  await useEngines(worker, site, ['Only']);
+  await expect.poll(() => selectionItems(worker)).toEqual(['Search with Only']);
+  await expect.poll(() => itemsThere(worker)).toEqual(['openPage', 'promote', 'openTarget', 'engine-0']);
+
+  await useEngines(worker, site, ['B', 'A', 'C']);
+  await expect.poll(() => selectionItems(worker)).toEqual(['Search in popup', 'search > B', 'search > A', 'search > C']);
+  await expect.poll(() => itemsThere(worker)).toEqual(['openPage', 'promote', 'openTarget', 'search', 'engine-0', 'engine-1']);
+
+  await useEngines(worker, site, []);
+  await expect.poll(() => selectionItems(worker)).toEqual([]);
+  await expect.poll(() => itemsThere(worker)).toEqual(['openPage', 'promote', 'openTarget']);
+});
+
+test('ENG-1: changes in quick succession leave the menu of the last one', async ({ site, worker }) => {
+  await watchItems(worker);
+  for (const names of [['A', 'B'], ['C'], ['D', 'E']]) await useEngines(worker, site, names);
+  await expect.poll(() => selectionItems(worker)).toEqual(['Search in popup', 'search > D', 'search > E']);
+  await expect.poll(() => itemsThere(worker)).toEqual(['openPage', 'promote', 'openTarget', 'search', 'engine-0', 'engine-1']);
+});
+
+test('OPEN-1, SET-1: the context menu can be turned off, all of it, and on again', async ({ options, worker }) => {
+  const all = ['openPage', 'promote', 'openTarget', 'search', 'engine-0', 'engine-1'];
+  await expect.poll(() => itemsThere(worker)).toEqual(all);
+  const contextMenu = options.getByLabel('Context menu');
+  await expect(contextMenu).toBeChecked();
+  await contextMenu.uncheck();
+  await expect.poll(() => itemsThere(worker)).toEqual([]);
+
+  // A change of focus, or of the list of popups, finds no items to update.
+  await watchMenu(worker);
+  const [source] = await windows(worker);
+  await focusWindow(worker, source.id);
+  await worker.evaluate(() => chrome.runtime.onStartup.dispatch());
+  await options.waitForTimeout(500);
+  expect(await itemsThere(worker)).toEqual([]);
+  expect(await menu(worker)).toEqual({});
+
+  await contextMenu.check();
+  await expect.poll(() => itemsThere(worker)).toEqual(all);
+  await expect.poll(() => menu(worker)).toEqual({ openPage: true, promote: false });
+});
+
+test('OPEN-1: the context menu keeps working and follows the engines after the service worker was stopped', async ({ site, options, worker, stopWorker }) => {
+  await useEngines(worker, site);
+  const [source] = await windows(worker);
+  await stopWorker();
+  await options.evaluate(() => { chrome.runtime.sendMessage({ type: 'wake' }); }); // evaluate() on a stopped worker waits
+  await clickMenu(worker, 'engine-1', source.id, { selectionText: 'after a stop' });
+  await expect.poll(() => searches(worker)).toEqual([['/second', 'after a stop']]);
+
+  await stopWorker();
+  // From the options page, so that only the browser's event can start the worker again.
+  await options.evaluate((url) => chrome.storage.sync.set({ engines: [{ name: 'Only', url }] }), `${site}/only?q=%s`);
+  await expect.poll(() => itemsThere(options)).toEqual(['openPage', 'promote', 'openTarget', 'engine-0']);
+});
+
+test('OPEN-1: a browser restart builds the context menu again', async ({ worker }) => {
+  await expect.poll(() => itemsThere(worker)).toHaveLength(6);
+  await worker.evaluate(() => chrome.contextMenus.removeAll()); // as if the browser had lost them
+  await worker.evaluate(() => chrome.runtime.onStartup.dispatch());
+  await expect.poll(() => itemsThere(worker)).toHaveLength(6);
+});
+
+test('CLOSE-4: the context menu offers neither page action in a foreign popup and changes nothing there', async ({ page, worker }) => {
   await watchMenu(worker);
   await page.evaluate(() => { open('/sign-in', '', 'popup,width=400,height=400'); });
   await expect.poll(() => popups(worker)).toHaveLength(1);
