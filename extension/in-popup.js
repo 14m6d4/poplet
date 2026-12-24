@@ -18,19 +18,52 @@ popupDisplay.addEventListener('change', () => { if (popupDisplay.matches) askIfI
 window.addEventListener('pageshow', (event) => { if (event.persisted) askIfInPopup(); });
 if (popupDisplay.matches) askIfInPopup();
 
+// This root and every shadow root under it.
+function rootsIn(root) {
+  return [root, ...[...root.querySelectorAll('*')].flatMap((element) => {
+    const shadow = element instanceof HTMLElement && chrome.dom.openOrClosedShadowRoot(element);
+    return shadow ? rootsIn(shadow) : [];
+  })];
+}
+
+// Whether a frame under this window has the name. This also finds the frames of other origins.
+function hasFrame(parent, name) {
+  const frames = Array.from({ length: parent.length }, (_, index) => parent[index]);
+  let named;
+  try { named = parent[name]; } catch { /* another origin, without a frame of that name */ }
+  return frames.includes(named) || frames.some((frame) => hasFrame(frame, name));
+}
+
+// The browser opens a new tab for "_blank" and for any name it does not find.
+function asksForNewTab(link) {
+  const target = link.getAttribute('target') || document.querySelector('base[target]')?.target;
+  if (!target || ['_self', '_parent', '_top'].includes(target.toLowerCase()) || hasFrame(top, target)) return false;
+  // A window does not list its frames in shadow DOM.
+  return !rootsIn(document).some((root) => root.querySelector(`iframe[name="${CSS.escape(target)}"]`));
+}
+
 // OPEN-4: a plain click on a link that asks for a new tab navigates the popup instead. Changing the
 // target for the length of the click leaves the page its own handlers and the browser the rest.
 window.addEventListener('click', (event) => {
   if (!inPopup || !event.isTrusted || !hasNoModifier(event)) return;
   const link = linkIn(pathOf(event));
-  if (!link || link.hasAttribute('download') || !isWebUrl(linkUrl(link))) return;
-  const target = link.getAttribute('target');
-  if ((target ?? document.querySelector('base[target]')?.target)?.toLowerCase() !== '_blank') return;
-  // Without a URL this navigates nothing, and it gives null when the sandbox of the iframe forbids
-  // navigating the top page. The link then keeps its target, and the sandbox decides about a new tab.
-  if (window !== top && !window.open('', '_top')) return;
-  link.setAttribute('target', '_top');
+  if (!link) return;
+  let target;
+  const keepInPopup = () => {
+    if (link.hasAttribute('download') || !isWebUrl(linkUrl(link)) || !asksForNewTab(link)) return;
+    // Without a URL this navigates nothing, and it gives null when the sandbox of the iframe forbids
+    // navigating the top page. The link then keeps its target, and the sandbox decides about a new tab.
+    if (window !== top && !window.open('', '_top')) return;
+    target = link.getAttribute('target');
+    link.setAttribute('target', '_top');
+  };
+  keepInPopup();
+  // The page can still set a target in its own handlers. An observer runs between those and the navigation.
+  const observer = new MutationObserver(keepInPopup);
+  observer.observe(link, { attributeFilter: ['target'] });
   setTimeout(() => {
+    observer.disconnect();
+    if (target === undefined || link.getAttribute('target') !== '_top') return;
     if (target === null) link.removeAttribute('target');
     else link.setAttribute('target', target);
   });
