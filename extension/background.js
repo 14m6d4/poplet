@@ -19,6 +19,43 @@ chrome.windows.onBoundsChanged.addListener(async ({ id, state }) => {
   if (tab) promote(tab);
 });
 
+chrome.contextMenus.onClicked.addListener(({ menuItemId }, tab) => {
+  if (menuItemId === 'openPage') openPage(tab);
+  if (menuItemId === 'promote') promote(tab);
+});
+
+// The browser keeps the context menu, with what is visible in it, while the worker is stopped and
+// after a restart. It has no event before the menu opens, so the items follow the focused window.
+chrome.runtime.onInstalled.addListener(async () => {
+  await chrome.contextMenus.removeAll();
+  chrome.contextMenus.create({ id: 'openPage', title: 'Open page in popup', contexts: ['page'], visible: false });
+  chrome.contextMenus.create({
+    id: 'promote',
+    title: 'Move popup to a tab',
+    contexts: ['page', 'selection', 'link', 'editable', 'image', 'video', 'audio'],
+    visible: false,
+  });
+  updateMenu();
+});
+chrome.runtime.onStartup.addListener(() => updateMenu());
+chrome.windows.onFocusChanged.addListener((windowId) => {
+  if (windowId !== chrome.windows.WINDOW_ID_NONE) updateMenu(windowId);
+});
+// A new popup gets the focus before its record is written.
+chrome.storage.session.onChanged.addListener(({ popups }) => {
+  if (popups) updateMenu();
+});
+
+// Offers what fits the focused window. Runs one at a time, so that the last change of focus wins.
+function updateMenu(windowId) {
+  return navigator.locks.request('menu', async () => {
+    const { id, type } = await (windowId ? chrome.windows.get(windowId) : chrome.windows.getLastFocused());
+    const { popups = {} } = await chrome.storage.session.get('popups');
+    await chrome.contextMenus.update('openPage', { visible: type === 'normal' });
+    await chrome.contextMenus.update('promote', { visible: id in popups });
+  });
+}
+
 async function loadSettings() {
   return readSettings(await chrome.storage.sync.get());
 }
