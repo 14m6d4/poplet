@@ -237,8 +237,9 @@ async function openLinkPopup(page, worker, url) {
   await page.click('#opens-popup', { modifiers: ['Shift'] });
   const popup = await opened;
   await popup.waitForURL(url);
-  await ready(popup);
-  return { popup, id: await newPopupId(worker, before) };
+  const id = await newPopupId(worker, before);
+  await ready(popup, { inPopup: true });
+  return { popup, id };
 }
 
 // The id of the popup that came on record. It is not counted, because one that has just closed can still be in `before`.
@@ -291,7 +292,8 @@ function popupIds(worker) {
 
 // Waits until the content scripts of a loaded page have read the settings. Before that they leave every
 // key and click to the page, and only a test is fast enough to make one.
-async function ready(page) {
+// In a popup of Poplet they are also told where they are, a moment after the popup is on record.
+async function ready(page, { inPopup = false } = {}) {
   const session = await page.context().newCDPSession(page);
   const worlds = new Set();
   session.on('Runtime.executionContextCreated', ({ context }) => { if (context.name === 'Poplet') worlds.add(context.id); });
@@ -300,7 +302,7 @@ async function ready(page) {
   await session.send('Runtime.enable');
   await expect.poll(async () => {
     const answers = await Promise.all([...worlds].map((contextId) => session
-      .send('Runtime.evaluate', { contextId, expression: 'Boolean(settings)' })
+      .send('Runtime.evaluate', { contextId, expression: inPopup ? 'Boolean(settings && inPopup)' : 'Boolean(settings)' })
       .catch(() => undefined))); // the PDF viewer replaces the document, and its world with it
     return answers.every((answer) => answer?.result.value);
   }).toBe(true);
