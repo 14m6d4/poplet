@@ -178,12 +178,16 @@ chrome.runtime.onStartup.addListener(() => buildMenu());
 chrome.storage.sync.onChanged.addListener(({ contextMenu, engines }) => {
   if (contextMenu || engines) buildMenu();
 });
-chrome.windows.onFocusChanged.addListener((windowId) => {
+chrome.windows.onFocusChanged.addListener(async (windowId) => {
   if (windowId === chrome.windows.WINDOW_ID_NONE) return;
   updateMenu(windowId);
-  updatePopups((popups) => Object.fromEntries(Object.entries(popups).map(
-    ([id, popup]) => [id, popup.sourceWindowId === windowId ? { ...popup, dimmedTabId: undefined } : popup])));
   updateFocusOrder((ids) => [windowId, ...ids.filter((id) => id !== windowId)]);
+  // The source page can have left the source window, for example with a popup that was promoted.
+  const tabs = await chrome.tabs.query({ windowId });
+  updatePopups((popups) => Object.fromEntries(Object.entries(popups).map(([id, popup]) => {
+    const isSource = popup.sourceWindowId === windowId || tabs.some((tab) => tab.id === popup.dimmedTabId);
+    return [id, isSource ? { ...popup, dimmedTabId: undefined } : popup];
+  })));
 });
 // A new popup gets the focus before its record is written.
 chrome.storage.session.onChanged.addListener(({ popups }) => {
