@@ -141,7 +141,7 @@ Auto-close as a whole is an option, default on. Focus events caused by opening a
 - Plain JavaScript, no build step, no runtime dependencies. The `extension/` folder is what gets loaded unpacked and what gets zipped.
 - The service worker is stopped after about 30 seconds idle. Register every listener synchronously at the top level, and keep no state in globals: open popups and the closed list live in `storage.session`, settings in `storage.sync`, per-site sizes in `storage.local`. This class of bug is why the reference extension forgets sizes and stops reacting to maximize.
 - Read-modify-write on stored state is serialized, so two popups closing together do not lose an update.
-- A page in a popup that an extension opened matches `display-mode: standalone`; one in a tab or a site's own popup does not (tried in Chromium). Only pages that match ask the service worker whether they are in a Poplet popup.
+- A page in a popup that an extension opened matches `display-mode: standalone`; one in a tab or a site's own popup does not (tried in headless Chromium and Edge 159). Only pages that match ask the service worker whether they are in a Poplet popup.
 - Display bounds come from `chrome.system.display`, not from the page.
 - Reopen keeps its own list. `chrome.sessions` reports a closed popup as a normal window.
 - Placement, engine URL building, settings validation, site matching and hotkey matching are pure functions with no `chrome.*` calls, so they can be tested directly.

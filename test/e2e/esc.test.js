@@ -4,10 +4,11 @@ test.beforeEach(async ({ page, site }) => {
   await page.goto(`${site}/links.html`);
 });
 
+// These only press Esc down: the popup can be gone before the key comes up.
 test('CLOSE-2: Esc closes the popup it is pressed in and no other', async ({ page, site, worker }) => {
   const { id } = await openLinkPopup(page, worker, `${site}/one`);
   const { popup } = await openLinkPopup(page, worker, `${site}/two`);
-  await popup.keyboard.press('Escape');
+  await popup.keyboard.down('Escape');
   await expect.poll(() => popupIds(worker)).toEqual([id]);
   await page.waitForTimeout(300);
   expect(await popups(worker)).toMatchObject([{ id }]);
@@ -15,7 +16,8 @@ test('CLOSE-2: Esc closes the popup it is pressed in and no other', async ({ pag
 
 test('CLOSE-2: Esc works from an iframe of the popup', async ({ page, site, worker }) => {
   const { popup } = await openLinkPopup(page, worker, `${site}/popup.html`);
-  await popup.frameLocator('#sandboxed').locator('#link').press('Escape');
+  await popup.frameLocator('#sandboxed').locator('#link').focus();
+  await popup.keyboard.down('Escape');
   await expect.poll(() => popups(worker)).toEqual([]);
 });
 
@@ -23,7 +25,7 @@ test('CLOSE-2: Esc closes a popup after the service worker was stopped', async (
   await page.bringToFront();
   const { popup } = await openLinkPopup(page, worker, `${site}/one`);
   await stopWorker();
-  await popup.keyboard.press('Escape');
+  await popup.keyboard.down('Escape');
   await expect.poll(() => popups(options)).toEqual([]);
 });
 
@@ -32,7 +34,7 @@ test('CLOSE-2: Esc can be turned off', async ({ page, site, worker, options }) =
   const { popup } = await openLinkPopup(page, worker, `${site}/one`);
   await options.getByLabel('Esc closes').uncheck();
   await popup.bringToFront();
-  await popup.keyboard.press('Escape');
+  await popup.keyboard.down('Escape');
   await page.waitForTimeout(300);
   expect(await popups(worker)).toHaveLength(1);
 });
