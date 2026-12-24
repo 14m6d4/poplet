@@ -173,6 +173,15 @@ test('ENG-1: one engine gives one item for selected text, several give a submenu
   await expect.poll(() => itemsThere(worker)).toEqual(['openPage', 'openTarget']);
 });
 
+// The browser reads && as &, and does not replace a %s that has an invisible character in it.
+test('ENG-1: an engine with & or %s in its name is written so that the context menu shows that name', async ({ site, worker }) => {
+  await watchItems(worker);
+  await useEngines(worker, site, ['Q&A']);
+  await expect.poll(() => itemsFor(worker, 'selection')).toEqual(['Search with Q&&A']);
+  await useEngines(worker, site, ['Q&A', 'Find %s']);
+  await expect.poll(() => itemsFor(worker, 'selection')).toEqual(['Search in popup', 'search > Q&&A', 'search > Find %\u{2060}s']);
+});
+
 test('ENG-1, OPEN-1: selected text, a link and an image each have one item at the top, also after a popup was in front', async ({ page, site, worker }) => {
   await watchItems(worker);
   await useEngines(worker, site, ['Only']);
