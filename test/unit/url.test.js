@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { engineError, engineUrl, isSearchable, isWebUrl } = require('../../extension/lib/url.js');
+const { engineError, engineUrl, isSearchable, isWebUrl, menuTitle } = require('../../extension/lib/url.js');
 
 const template = 'https://example.com/?q=%s';
 
@@ -43,6 +43,11 @@ test('ENG-1: an engine without a name, without %s or with a URL that is not HTTP
   for (const engine of [{}, { name: 5, url: template }, { name: 'Example', url: 5 }]) {
     assert.equal(typeof engineError(engine), 'string', JSON.stringify(engine));
   }
+});
+
+test('ENG-1: a name in the context menu keeps every & and %s it has', () => {
+  assert.equal(menuTitle('Google'), 'Google');
+  assert.equal(menuTitle('Q&A && %s 100% %s'), 'Q&&A &&&& %\u{2060}s 100% %\u{2060}s');
 });
 
 test('OPEN-2: only http and https targets open', () => {

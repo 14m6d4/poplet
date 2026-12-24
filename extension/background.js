@@ -196,7 +196,7 @@ function buildMenu() {
     const parentId = engines.length > 1 ? 'search' : undefined;
     if (parentId) chrome.contextMenus.create({ id: parentId, title: 'Search in popup', contexts: ['selection'] });
     engines.forEach(({ name }, index) => chrome.contextMenus.create({
-      id: `engine-${index}`, parentId, title: parentId ? name : `Search with ${name}`, contexts: ['selection'],
+      id: `engine-${index}`, parentId, title: parentId ? menuTitle(name) : `Search with ${menuTitle(name)}`, contexts: ['selection'],
     }));
     await showForWindow();
   });

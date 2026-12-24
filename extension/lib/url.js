@@ -18,6 +18,12 @@ function engineUrl(template, text) {
   return template.split('%s').join(encodeURIComponent(text.trim().toWellFormed()));
 }
 
+// The name as a menu title that shows it: the browser takes a single & as the mark of an access key, and puts the
+// selected text where %s is. It has no escape for %s, so an invisible word joiner goes in between.
+function menuTitle(name) {
+  return name.replaceAll('&', '&&').replaceAll('%s', '%\u{2060}s');
+}
+
 // Why an engine cannot be saved, or undefined when it can.
 function engineError({ name, url }) {
   if (typeof name !== 'string' || !name.trim()) return 'it needs a name';
@@ -28,4 +34,4 @@ function engineError({ name, url }) {
     : 'its URL must start with http:// or https://';
 }
 
-if (typeof module === 'object') module.exports = { engineError, engineUrl, hostnameOf, isSearchable, isWebUrl };
+if (typeof module === 'object') module.exports = { engineError, engineUrl, hostnameOf, isSearchable, isWebUrl, menuTitle };
