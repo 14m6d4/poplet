@@ -74,10 +74,7 @@ async function onFocus(windowId, focusedAt) {
     }
     const { popupTab } = await chrome.storage.session.get({ popupTab: { createdAt: 0 } });
     await updateStored(chrome.storage.session, 'popupTab', undefined, () => ({ createdAt: 0 }));
-    if (focusedAt - popupTab.createdAt > 1000) {
-      await endDimming(windowId, popups);
-      return autoClose(popups);
-    }
+    if (focusedAt - popupTab.createdAt > 1000) return Promise.all([endDimming(windowId, popups), autoClose(popups)]);
     // The user is still in the popup. With the focus left here, going back would give no event to close it on.
     if (popupTab.leavesFocus) await focusLastPopup();
   });
