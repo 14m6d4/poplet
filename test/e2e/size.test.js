@@ -34,6 +34,12 @@ test('POS-2: a resized popup comes back at that size for the same site only', as
   expect(await synced(worker)).toEqual({});
 });
 
+test('POS-2: a link opens at the default size when the name of its site is one every object has', async ({ page, worker }) => {
+  await page.evaluate(() => { document.querySelector('a').href = 'http://constructor/'; });
+  await page.click('a', { modifiers: ['Shift'] });
+  await expect.poll(() => popups(worker)).toMatchObject([{ width: 900, height: 900 }]);
+});
+
 test('POS-2: a resize counts for the site the popup shows by then, and a move does not count', async ({ page, site, worker }) => {
   const popup = await open(page, worker);
   const show = async (url) => {

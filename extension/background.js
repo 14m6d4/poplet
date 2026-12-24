@@ -414,8 +414,10 @@ async function openPopup(content, kind, sourceTab, pointer, { bounds, pinned } =
   const { workArea } = displayOf(displays, bounds ?? (pointer ? { left: pointer.x, top: pointer.y, width: 0, height: 0 } : source));
   const { siteSizes = {} } = settings.rememberSize === 'site' ? await chrome.storage.local.get('siteSizes') : {};
   const url = content.url ?? await addressOf(content.tabId);
-  const size = siteSizes[hostnameOf(url)]
-    ?? { width: settings.defaultWidth, height: settings.defaultHeight };
+  const hostname = hostnameOf(url);
+  // A site can be called "constructor", which every object has.
+  const size = Object.hasOwn(siteSizes, hostname) ? siteSizes[hostname]
+    : { width: settings.defaultWidth, height: settings.defaultHeight };
   const popup = await chrome.windows.create({
     ...content,
     type: 'popup',
