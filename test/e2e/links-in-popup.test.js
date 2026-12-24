@@ -36,6 +36,19 @@ test('OPEN-4: a tab that a popup opens by script becomes a link popup, and the f
   await expect.poll(() => popups(worker)).toEqual([]);
 });
 
+for (const stopped of [false, true]) {
+  test(`OPEN-4: a tab becomes a link popup when its opener closes at once${stopped ? ', with the service worker stopped' : ''}`, async ({ page, site, worker, options, stopWorker }) => {
+    await page.bringToFront();
+    const { popup, id } = await openLinkPopup(page, worker, `${site}/one`);
+    if (stopped) await stopWorker();
+    await popup.evaluate(() => { window.open('/two'); setTimeout(() => window.close(), 0); });
+    await expect.poll(() => popups(options)).toMatchObject([{ url: `${site}/two` }]);
+    await expect.poll(() => popupIds(options)).toHaveLength(1);
+    expect(await popupIds(options)).not.toContain(id);
+    expect(await tabsOf(options, normalId)).toHaveLength(2);
+  });
+}
+
 test('OPEN-4: the normal window keeps showing the tab it showed', async ({ context, page, site, worker }) => {
   await (await context.newPage()).goto(`${site}/other`);
   await context.newPage();
