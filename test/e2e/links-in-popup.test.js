@@ -183,9 +183,11 @@ test('OPEN-4: a page that left a popup without reloading opens tabs again', asyn
 
 test('OPEN-4, CLOSE-4: target="_blank" opens a tab from a normal window and from a foreign popup', async ({ context, page, site, worker }) => {
   await page.goto(`${site}/popup.html`);
+  let opened = context.waitForEvent('page');
   await page.click('#blank');
+  await opened;
   await expect.poll(() => tabsOf(worker, normalId)).toHaveLength(2);
-  const opened = context.waitForEvent('page');
+  opened = context.waitForEvent('page');
   await page.evaluate(() => { window.open('/popup.html', '', 'width=500,height=600'); });
   const foreign = await opened;
   await foreign.click('#blank');
