@@ -10,4 +10,6 @@ dbus-run-session -- bash -c "mutter --headless --wayland --no-x11 --virtual-moni
 weston --backend=headless --width=1920 --height=1080 --socket=wl-w > /tmp/weston.log 2>&1 &
 sleep 3; WAYLAND_DISPLAY=wl-w node test/diag.js wayland-weston --ozone-platform=wayland
 kill %1
+npx playwright test --reporter=list --workers=4 early | grep EARLY | sort | uniq -c
+rm test/e2e/early.test.js
 true
