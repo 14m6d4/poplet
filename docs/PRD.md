@@ -51,10 +51,9 @@ Each requirement has an ID. Tickets, tests and commits refer to it.
 
 **OPEN-4 Links inside a popup.**
 
-- A plain click on a link navigates inside the same popup, including links that ask for a new tab (`target="_blank"`, or a name that no frame of the page has). If the page keeps setting the target back during the click, the link opens a link popup. In a sandboxed iframe that may not navigate the top page, such a link does what the sandbox allows: with `allow-popups` it opens a link popup, without it nothing.
+- A plain click on a link navigates inside the same popup, including links that ask for a new tab (`target="_blank"`, or a name that no frame of the page has). In a sandboxed iframe that may not navigate the top page, such a link does what the sandbox allows: with `allow-popups` it opens a link popup, without it nothing.
 - A trigger used inside a popup opens another popup. The first one stays open.
-- A foreground tab that the page opens by script (`window.open`) becomes another link popup instead of a tab in the normal window, which goes back to the tab it showed. Focus changes this causes do not trigger auto-close. If that tab turns out to be a download, an empty link popup can stay behind, because the browser closes such a tab only while it is still in the normal window.
-- Middle click, Ctrl+click and the browser's own "Open link in new tab" still open a tab in the normal window, unless that click is the configured trigger.
+- A foreground tab that the page opens by script (`window.open`) becomes another link popup instead of a tab in the normal window, which goes back to the tab it showed. Focus changes this causes do not trigger auto-close.- Middle click, Ctrl+click and the browser's own "Open link in new tab" still open a tab in the normal window, unless that click is the configured trigger.
 
 **ENG-1 Engines.** An editable, ordered list of engines, each a name and a URL containing `%s`.
 
