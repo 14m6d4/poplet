@@ -2,13 +2,27 @@
 
 Open links, images, searches and pages in a popup window, without leaving the page you are reading. For Microsoft Edge and other Chromium browsers.
 
-**Status: in development, not released.** Shift+click on a link or an image opens it in a popup next to the pointer, at the size you last gave a popup of that site, and dims the page behind it. The popup closes when you go back to a normal window or press Esc, and links in it stay in it. Alt+P or the context menu turns a page into a popup and back into a tab, and maximizing a popup makes it a tab too. The context menu also opens a link or an image, and searches the selected text with any engine of your list; Alt+S searches it with the first one. Alt+K or the context menu pins a popup so that it stays open, and Alt+Z reopens the last closed one. Dragging a link, an image or selected text onto nothing, tapping Shift twice over it, and a long press on a link or an image open popups too, once you turn them on. The toolbar icon opens the options, or can be set to turn the page into a popup or to search the selected text. The options page holds the list of engines and the sites where the mouse triggers and the double-tap are off, and changes or turns off each of these except where links in a popup open. Still to come: the final layout of the options page. The full specification is in [`docs/PRD.md`](./docs/PRD.md).
+**Status: all of version 1 is there, not released yet.** The full specification is in [`docs/PRD.md`](./docs/PRD.md).
 
-- Shift+click a link, or use the context menu, to open it in a popup next to the pointer
-- Go back to your page and the popup closes itself, unless you pin it
-- Turn any tab into a popup and back without losing what you typed
-- Change every trigger and hotkey on one options page
-- No tracking, no accounts, no network requests of its own
+**Open**
+
+- Shift+click a link or an image to open it in a popup next to the pointer. The page behind it dims.
+- The context menu does the same, and searches the selected text with any engine of your list, such as Google or Google Translate.
+- Alt+S searches the selected text with the first engine.
+- Alt+P, or the context menu, turns the whole page into a popup, and back into a tab without losing what you typed. Maximizing a popup makes it a tab too.
+- Dragging, tapping Shift twice, and a long press open popups as well, once you turn them on.
+
+**Close**
+
+- Go back to a normal window and the popup closes itself, unless you pin it with Alt+K, minimize it, or it is playing audio. A page you turned into a popup stays open.
+- Esc closes the popup you are in, and Alt+Z reopens the last closed one.
+
+**Good to know**
+
+- Links in a popup stay in it. A popup that you resize keeps that size for its site.
+- One options page, opened with the toolbar icon, changes or turns off the triggers, hotkeys, closing rules, position, size and dimming. It also has the sites where the mouse triggers and the double-tap do nothing.
+- Hotkeys and mouse triggers do not work on browser pages and in extension stores. The toolbar icon can be set to turn those pages into popups.
+- No tracking, no accounts, no network requests of its own.
 
 Inspired by [Open in Popup Window](https://github.com/emvaized/open-in-popup-window-extension) by emvaized.
 
