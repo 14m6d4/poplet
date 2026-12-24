@@ -1,6 +1,10 @@
 # Poplet
 
-`docs/PRD.md` is the source of truth for behaviour. Read it before changing the extension, and refer to its requirement IDs in tickets, tests and commits.
+`docs/PRD.md` is the source of truth for behaviour. Read it before changing the extension, and refer to its requirement IDs in tickets, tests and commits. The owner approves every change to it: put a missing or wrong rule in the pull request as a proposal.
+
+## End-to-end tests
+
+Read `docs/agents/e2e-tests.md` before you write, change or debug one, and before any script that starts a browser.
 
 ## Language
 
