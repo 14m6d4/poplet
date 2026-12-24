@@ -78,3 +78,8 @@ test('KEY-1, SET-1: a stored value that is not a hotkey falls back to the defaul
     assert.equal(readSettings({ hotkeyToggle: value }).hotkeyToggle, 'Alt+P', String(value));
   }
 });
+
+test('KEY-1, ACT-2, ACT-3: the documented hotkeys of pin and reopen', () => {
+  const { hotkeyPin, hotkeyReopen } = readSettings({});
+  assert.deepEqual({ hotkeyPin, hotkeyReopen }, { hotkeyPin: 'Alt+K', hotkeyReopen: 'Alt+Z' });
+});

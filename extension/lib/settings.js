@@ -22,6 +22,8 @@ const SETTINGS = {
   promoteOnMaximize: { fallback: true, isValid: isBoolean },
   hotkeyToggle: { fallback: 'Alt+P', isValid: isHotkey },
   hotkeySearch: { fallback: 'Alt+S', isValid: isHotkey },
+  hotkeyPin: { fallback: 'Alt+K', isValid: isHotkey },
+  hotkeyReopen: { fallback: 'Alt+Z', isValid: isHotkey },
   engines: {
     fallback: [
       { name: 'Google', url: 'https://www.google.com/search?q=%s' },
