@@ -37,7 +37,7 @@ async function main() {
     const promoted = state === 'gone';
     log(promoted === expected ? 'PASS' : 'FAIL', title, 'promoted', promoted, state, type, JSON.stringify(seen));
     // wmctrl picks a window by its title, so a promoted tab must not lend it to the normal window.
-    if (promoted) await worker.evaluate(async () => chrome.tabs.remove((await chrome.tabs.query({ windowType: 'normal' })).filter((tab) => tab.url.startsWith('data:')).map((tab) => tab.id)));
+    if (promoted) await worker.evaluate(async () => chrome.tabs.remove((await chrome.tabs.query({ windowType: 'normal' })).slice(1).map((tab) => tab.id)));
   };
   const update = (id, change) => worker.evaluate(([id, change]) => chrome.windows.update(id, change), [id, change]);
 
