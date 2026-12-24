@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "description": "Open links, images, searches and pages in a popup window, without leaving the page you are reading.",
   "minimum_chrome_version": "126",
-  "permissions": ["storage", "system.display"],
+  "permissions": ["contextMenus", "storage", "system.display"],
   "host_permissions": ["<all_urls>"],
   "background": { "service_worker": "background.js" },
   "content_scripts": [
