@@ -86,6 +86,20 @@ test('OPEN-1: a toolbar icon that finds no selected text says so, until it finds
   expect(await icon(worker)).toMatchObject({ badge: '' });
 });
 
+for (const toolbarIcon of ['options', 'page']) {
+  test(`OPEN-1: a toolbar icon that says why it did nothing stops saying so once it is set to ${toolbarIcon} and clicked`, async ({ context, page, worker }) => {
+    await context.newPage(); // keeps the first window open
+    await page.bringToFront();
+    await setIcon(worker, 'search');
+    await clickIcon(worker);
+    await expect.poll(() => icon(worker)).toMatchObject({ badge: '!' });
+    const tabId = await worker.evaluate(async () => (await chrome.tabs.query({ title: 'Text' }))[0].id);
+    await setIcon(worker, toolbarIcon);
+    await clickIcon(worker);
+    await expect.poll(() => worker.evaluate((id) => chrome.action.getBadgeText({ tabId: id }), tabId)).toBe('');
+  });
+}
+
 test('OPEN-1: the toolbar icon set to search says so on a page it cannot read', async ({ page, worker }) => {
   await setIcon(worker, 'search');
   await page.goto('chrome://version');
