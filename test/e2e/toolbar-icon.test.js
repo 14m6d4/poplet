@@ -44,6 +44,14 @@ test('OPEN-3, SET-1: the toolbar icon can be set to turn the page into a popup',
   expect(await page.inputValue('#input')).toBe('half a sentence');
 });
 
+test('OPEN-3, KEY-1: the toolbar icon is the way in on a browser page', async ({ page, worker }) => {
+  await setIcon(worker, 'page');
+  await page.goto('chrome://version');
+  await clickIcon(worker);
+  // The browser does not tell an extension the address of its own pages, so the window is all there is to see.
+  await expect.poll(async () => (await windows(worker)).map(({ type }) => type)).toEqual(['popup']);
+});
+
 test('OPEN-1, OPEN-2: the toolbar icon can be set to search the selected text', async ({ context, page, options, worker }) => {
   await options.getByLabel('Toolbar icon').selectOption({ label: 'Searches the selected text' });
   await page.bringToFront();
