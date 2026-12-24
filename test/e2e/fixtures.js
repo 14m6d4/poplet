@@ -56,6 +56,7 @@ const test = base.extend({
       channel: 'chromium',
       headless: !headed,
       viewport: null, // a fixed viewport would resize the popups
+      ignoreDefaultArgs: ['--disable-back-forward-cache'], // going back works as it does for a user
       args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`, '--screen-info={1920x1080}'],
     });
     await use(context);

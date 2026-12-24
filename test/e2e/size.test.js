@@ -92,6 +92,8 @@ test('POS-2: with remembering off, a resize saves nothing and a saved size is no
 });
 
 test('POS-2: opening, maximizing, minimizing and snapping to the full height save nothing', async ({ page, worker }) => {
+  // Maximizing would turn the popup into a tab.
+  await worker.evaluate(() => chrome.storage.sync.set({ promoteOnMaximize: false }));
   const popup = await open(page, worker);
   for (const update of [
     { state: 'maximized' }, { state: 'normal' }, { state: 'minimized' }, { state: 'normal' },

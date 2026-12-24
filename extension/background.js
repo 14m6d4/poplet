@@ -10,15 +10,31 @@ chrome.windows.onRemoved.addListener((windowId) => {
   updatePopups(({ [windowId]: closed, ...others }) => others);
 });
 
+chrome.windows.onFocusChanged.addListener((windowId) => {
+  updatePopups((popups) => Object.fromEntries(Object.entries(popups).map(
+    ([id, popup]) => [id, popup.sourceWindowId === windowId ? { ...popup, dimmedTabId: undefined } : popup])));
+});
+
+// Dimming follows the record of open popups, so it ends however a popup leaves that record.
+chrome.storage.session.onChanged.addListener(({ popups }) => {
+  const { oldValue: before = {}, newValue: after = {} } = popups ?? {};
+  for (const id of Object.keys({ ...before, ...after })) {
+    if (before[id]?.dimmedTabId === after[id]?.dimmedTabId) continue;
+    const tabId = before[id]?.dimmedTabId ?? after[id].dimmedTabId;
+    setDimming(tabId, Object.values(after).some((popup) => popup.dimmedTabId === tabId));
+  }
+});
+
 chrome.windows.onBoundsChanged.addListener(rememberSize);
 
-// Open popups by window id: { kind: 'link', sourceWindowId, width, height }. The size is the one
-// Poplet or the user gave it last, without maximizing or snapping. A popup that is not in here is foreign.
+// Open popups by window id: { kind: 'link', sourceWindowId, width, height, dimmedTabId }. The size is
+// the one Poplet or the user gave it last, without maximizing or snapping. dimmedTabId is the tab of
+// the source page until the source window gets focus. A popup that is not in here is foreign.
 function updatePopups(change) {
   return updateStored(chrome.storage.session, 'popups', {}, change);
 }
 
-async function getSettings() {
+async function loadSettings() {
   return readSettings(await chrome.storage.sync.get());
 }
 
@@ -28,11 +44,12 @@ async function openPopup(content, kind, sourceTab, pointer) {
   const [source, displays, settings] = await Promise.all([
     chrome.windows.get(sourceTab.windowId),
     chrome.system.display.getInfo(),
-    getSettings(),
+    loadSettings(),
   ]);
   const { workArea } = displayOf(displays, pointer ? { left: pointer.x, top: pointer.y, width: 0, height: 0 } : source);
   const { siteSizes = {} } = settings.rememberSize === 'site' ? await chrome.storage.local.get('siteSizes') : {};
-  const size = siteSizes[hostnameOf(content.url ?? sourceTab.url)]
+  const { url, pendingUrl } = content.tabId ? await chrome.tabs.get(content.tabId) : content;
+  const size = siteSizes[hostnameOf(url || pendingUrl)]
     ?? { width: settings.defaultWidth, height: settings.defaultHeight };
   const popup = await chrome.windows.create({
     ...content,
@@ -40,7 +57,18 @@ async function openPopup(content, kind, sourceTab, pointer) {
     incognito: sourceTab.incognito,
     ...place(workArea, size, settings.position, pointer),
   });
-  await updatePopups((popups) => ({ ...popups, [popup.id]: { kind, sourceWindowId: source.id, width: popup.width, height: popup.height } }));
+  // A page that moved into its own popup leaves no source page to dim.
+  const dimmedTabId = content.tabId === sourceTab.id ? undefined : sourceTab.id;
+  await updatePopups((popups) => ({
+    ...popups,
+    [popup.id]: { kind, sourceWindowId: source.id, width: popup.width, height: popup.height, dimmedTabId },
+  }));
+}
+
+async function setDimming(tabId, isDimmed) {
+  const { dim, dimAmount } = await loadSettings();
+  // The tab can be closed by now, or show a page without content scripts.
+  await chrome.tabs.sendMessage(tabId, { type: 'dim', amount: isDimmed && dim ? dimAmount : 0 }, { frameId: 0 }).catch(() => {});
 }
 
 // Saves the size of a popup that the user resized, by the site it shows or as the default size.
@@ -61,7 +89,7 @@ async function rememberSize({ id, type, width, height }) {
   });
   if (!resized) return;
 
-  const settings = await getSettings();
+  const settings = await loadSettings();
   const hostname = hostnameOf(tab.url || tab.pendingUrl);
   if (settings.rememberSize === 'one') {
     await chrome.storage.sync.set({ defaultWidth: Math.max(width, MIN_SIZE), defaultHeight: Math.max(height, MIN_SIZE) });
