@@ -138,3 +138,73 @@ window.addEventListener('drop', (event) => {
 window.addEventListener('dragend', () => { if (dragged) setDragged(undefined); }, true);
 // There is no dragend when the page takes the dragged element away, and no pointermove during a drag.
 window.addEventListener('pointermove', () => { dragged = undefined; }, true);
+
+// The keys go to the frame that has the focus, and the mouse to the frame that has the pointer. So the first tells
+// all frames of the tab about a double-tap, and the second knows what is under the pointer and whether a click or the
+// wheel came in between.
+
+const MODIFIER_KEYS = { shift: 'Shift', ctrl: 'Control', alt: 'Alt' };
+
+// From the first press to the last release, in ms.
+const DOUBLE_TAP_TIME = 600;
+
+// The last pointer event, while the pointer is in this frame.
+let hover;
+// When the mouse was last used for anything but moving.
+let mouseUsedAt = 0;
+// When the modifier was pressed: the tap that is going on, and the one before it.
+let pressedAt;
+let lastTapAt;
+
+// Frames have their own clocks, which start when they load.
+const timeOf = (event) => performance.timeOrigin + event.timeStamp;
+
+for (const type of ['pointermove', 'pointerover']) {
+  window.addEventListener(type, (event) => { hover = event; }, true);
+}
+window.addEventListener('pointerout', (event) => { if (!event.relatedTarget) hover = undefined; }, true);
+for (const type of ['pointerdown', 'wheel']) {
+  window.addEventListener(type, (event) => { mouseUsedAt = timeOf(event); }, { capture: true, passive: true });
+}
+
+window.addEventListener('keydown', (event) => {
+  if (event.repeat) return;
+  const isTap = mayTrigger('doubleTap', event) && !event.isComposing
+    && event.key === MODIFIER_KEYS[settings.modifier] && isModifierHeld(event);
+  pressedAt = isTap ? timeOf(event) : undefined;
+  if (!isTap) lastTapAt = undefined;
+}, true);
+
+window.addEventListener('keyup', (event) => {
+  const isTap = pressedAt && event.key === MODIFIER_KEYS[settings.modifier] && hasNoModifier(event);
+  if (isTap) {
+    // Windows would move the focus to the menu of the browser, and the second tap with it.
+    if (event.key === 'Alt') event.preventDefault();
+    if (timeOf(event) - lastTapAt <= DOUBLE_TAP_TIME) {
+      chrome.runtime.sendMessage({ type: 'doubleTap', since: lastTapAt });
+      pressedAt = undefined;
+    }
+  }
+  lastTapAt = isTap ? pressedAt : undefined;
+  pressedAt = undefined;
+}, true);
+
+chrome.runtime.onMessage.addListener((message) => {
+  if (message.type !== 'doubleTap' || !hover || mouseUsedAt > message.since || !mayTrigger('doubleTap', hover)) return;
+  // By position, because the page can have scrolled since the pointer moved.
+  const path = pathInside([document], hover);
+  const url = targetUrl(path);
+  const text = !url && isOnSelection(path[0], hover) && selectedText();
+  if (url || text) openTarget({ url, text }, hover);
+});
+
+function isOnSelection(node, { clientX: x, clientY: y }) {
+  if (!(node instanceof Element)) return false;
+  // A text field does not say where its selection is.
+  if (node.matches('input, textarea')) return node.matches(':focus');
+  return [node.getRootNode(), document].some((root) => {
+    const selection = root.getSelection();
+    return selection.rangeCount && [...selection.getRangeAt(0).getClientRects()]
+      .some(({ left, right, top, bottom }) => x >= left && x <= right && y >= top && y <= bottom);
+  });
+}

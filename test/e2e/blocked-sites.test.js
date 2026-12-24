@@ -1,4 +1,4 @@
-const { test, expect, popups, addFrame } = require('./fixtures.js');
+const { test, expect, windows, popups, clickMenu, useEngines, searches } = require('./fixtures.js');
 
 const block = (worker, ...blockedSites) => worker.evaluate((sites) => chrome.storage.sync.set({ blockedSites: sites }), blockedSites);
 const stored = (options) => options.evaluate(async () => (await chrome.storage.sync.get()).blockedSites);
@@ -71,6 +71,31 @@ test('SITE-1: a blocked site covers its subdomains, and the destination of the l
   await page.locator('#link').evaluate((link, url) => { link.href = url; }, `${site}/target`);
   await page.locator('#link').click({ modifiers: ['Shift'] });
   await expect.poll(() => popups(worker)).toMatchObject([{ url: `${site}/target` }]);
+});
+
+test('SITE-1: a window that a page of a blocked site writes itself is blocked too', async ({ context, page, site, worker }) => {
+  await block(worker, 'localhost');
+  await page.goto(`${site}/links.html`);
+  const opened = context.waitForEvent('page');
+  await page.evaluate((url) => {
+    const link = Object.assign(document.createElement('a'), { id: 'link', href: url, textContent: 'Link' });
+    window.open('about:blank').document.body.append(link);
+  }, `${site}/target`);
+  expect(await shiftClick((await opened).locator('#link'))).toEqual([false]);
+  await page.waitForTimeout(500);
+  expect(await popups(worker)).toEqual([]);
+});
+
+test('SITE-1: the context menu and the hotkeys still work on a blocked site', async ({ page, site, worker }) => {
+  await useEngines(worker, site);
+  await block(worker, 'localhost');
+  await page.goto(`${site}/text.html`);
+  const [source] = await windows(worker);
+  await page.locator('#input').selectText();
+  await page.keyboard.press('Alt+S');
+  await expect.poll(() => searches(worker)).toEqual([['/first', 'words in an input']]);
+  await clickMenu(worker, 'openTarget', source.id, { linkUrl: `${site}/target` });
+  await expect.poll(async () => (await popups(worker)).map(({ url }) => new URL(url).pathname).sort()).toEqual(['/first', '/target']);
 });
 
 for (const [name, blocked, frame, opens] of [

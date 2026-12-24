@@ -45,13 +45,17 @@ function isModifierHeld(event) {
 // The elements under the pointer, innermost first. composedPath() stops at a closed shadow root,
 // so look inside those by position.
 function pathOf(event) {
-  let path = event.composedPath();
+  return pathInside(event.composedPath(), event);
+}
+
+// Adds what is at this point inside the first element of the path. That can also be the document.
+function pathInside(path, event) {
   for (;;) {
-    const root = path[0] instanceof HTMLElement && chrome.dom.openOrClosedShadowRoot(path[0]);
+    const root = path[0] === document ? document : path[0] instanceof HTMLElement && chrome.dom.openOrClosedShadowRoot(path[0]);
     let element = root && root.elementFromPoint(event.clientX, event.clientY);
     if (!element || !root.contains(element)) return path;
     const inside = [];
-    for (; element; element = element.parentElement) inside.push(element);
+    for (; element; element = element.assignedSlot ?? element.parentElement ?? element.getRootNode().host) inside.push(element);
     path = [...inside, ...path];
   }
 }
