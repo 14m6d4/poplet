@@ -69,6 +69,14 @@ test('SET-1, ENG-1: one bad engine makes the list fall back, and no other settin
   assert.equal(readSettings({ toolbarIcon: 'popup' }).toolbarIcon, 'options');
 });
 
+test('SET-1, SITE-1: no site is blocked by default, and a list with anything but hostnames falls back', () => {
+  assert.deepEqual(readSettings({}).blockedSites, []);
+  assert.deepEqual(readSettings({ blockedSites: ['b.test', 'a.test'] }).blockedSites, ['b.test', 'a.test']);
+  for (const blockedSites of [['a.test', 'https://b.test/'], ['A.test'], [5], 'a.test', null]) {
+    assert.deepEqual(readSettings({ blockedSites }).blockedSites, [], JSON.stringify(blockedSites));
+  }
+});
+
 test('KEY-1: a cleared hotkey stays cleared', () => {
   assert.equal(readSettings({ hotkeyToggle: '' }).hotkeyToggle, '');
 });

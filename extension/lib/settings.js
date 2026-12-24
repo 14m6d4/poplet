@@ -1,5 +1,5 @@
-// The browser loads url.js before this file, node does not.
-if (typeof require === 'function') Object.assign(globalThis, require('./url.js'));
+// The browser loads url.js and site.js before this file, node does not.
+if (typeof require === 'function') Object.assign(globalThis, require('./url.js'), require('./site.js'));
 
 const isBoolean = (value) => typeof value === 'boolean';
 const isOneOf = (...values) => (value) => values.includes(value);
@@ -11,6 +11,9 @@ const isIntegerFrom = (min, max = Infinity) => (value) => Number.isInteger(value
 // An empty list is the user's choice: then nothing searches.
 const isEngineList = (value) => Array.isArray(value) && value.every((engine) => engine && !engineError(engine));
 
+// As siteOf writes them.
+const isSiteList = (value) => Array.isArray(value) && value.every((site) => site && siteOf(site) === site);
+
 // No browser window is much smaller than this.
 const MIN_SIZE = 200;
 
@@ -18,6 +21,7 @@ const MIN_SIZE = 200;
 const SETTINGS = {
   modifierClick: { fallback: true, isValid: isBoolean },
   modifier: { fallback: 'shift', isValid: isOneOf('shift', 'ctrl', 'alt') },
+  blockedSites: { fallback: [], isValid: isSiteList },
   duplicatePage: { fallback: false, isValid: isBoolean },
   promoteOnMaximize: { fallback: true, isValid: isBoolean },
   hotkeyToggle: { fallback: 'Alt+P', isValid: isHotkey },

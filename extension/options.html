@@ -5,6 +5,7 @@
   <title>Poplet options</title>
   <link rel="stylesheet" href="options.css">
   <script src="lib/url.js" defer></script>
+  <script src="lib/site.js" defer></script>
   <script src="lib/settings.js" defer></script>
   <script src="lib/hotkey.js" defer></script>
   <script src="lib/state.js" defer></script>
@@ -34,6 +35,17 @@
           </select>
         </label>
         <label><input type="checkbox" name="duplicatePage"> Duplicate the page instead of moving its tab</label>
+      </section>
+      <section>
+        <h2>Blocked sites</h2>
+        <p id="site-help">On the pages of these sites and of their subdomains, modifier+click, drag and drop, double-tap and long press do nothing. The context menu and hotkeys still work.</p>
+        <fieldset name="blockedSites" aria-describedby="site-help">
+          <legend>Blocked sites</legend>
+          <ul id="sites"></ul>
+          <label>Site <input id="site" inputmode="url" autocapitalize="off" spellcheck="false" placeholder="example.com"></label>
+          <button type="button" value="add">Add site</button>
+        </fieldset>
+        <p id="site-message" role="status"></p>
       </section>
       <section>
         <h2>Engines</h2>

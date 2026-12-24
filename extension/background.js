@@ -1,4 +1,4 @@
-importScripts('lib/url.js', 'lib/settings.js', 'lib/state.js', 'lib/placement.js');
+importScripts('lib/url.js', 'lib/site.js', 'lib/settings.js', 'lib/state.js', 'lib/placement.js');
 
 // The browser stops this worker when it is idle: register every listener here at the top level,
 // and keep state in chrome.storage, never in a global.
