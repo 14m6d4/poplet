@@ -22,6 +22,19 @@ async function dragAndDrop(page, from, dx, dy) {
   await page.mouse.up();
 }
 
+// A drag that began in another window or program. Returns whether each dragover was accepted.
+async function dragWordsOver(context, page, x, y) {
+  await page.evaluate(() => {
+    window.accepted = [];
+    addEventListener('dragover', (event) => { setTimeout(() => accepted.push(event.defaultPrevented)); });
+  });
+  const session = await context.newCDPSession(page);
+  const data = { items: [{ mimeType: 'text/plain', data: 'words' }], dragOperationsMask: 1 };
+  for (const type of ['dragEnter', 'dragOver', 'dragOver', 'drop']) await session.send('Input.dispatchDragEvent', { type, x, y, data });
+  await expect.poll(() => page.evaluate(() => accepted.length)).toBeGreaterThan(0);
+  return [...new Set(await page.evaluate(() => accepted))];
+}
+
 async function expectNoPopup(page, worker) {
   await page.waitForTimeout(500);
   expect(await popups(worker)).toEqual([]);
@@ -146,15 +159,24 @@ test('OPEN-1: a drag from elsewhere is left alone, also after one that the page 
   await page.keyboard.press('Escape');
   await page.mouse.up();
   await page.mouse.move(x + 210, y);
-  await page.evaluate(() => {
-    window.accepted = [];
-    addEventListener('dragover', (event) => { setTimeout(() => accepted.push(event.defaultPrevented)); });
-  });
-  const session = await context.newCDPSession(page);
-  const data = { items: [{ mimeType: 'text/plain', data: 'words' }], dragOperationsMask: 1 };
-  for (const type of ['dragEnter', 'dragOver', 'dragOver', 'drop']) await session.send('Input.dispatchDragEvent', { type, x: x + 200, y, data });
-  await expect.poll(() => page.evaluate(() => accepted)).toContain(false);
-  expect(await page.evaluate(() => accepted)).not.toContain(true);
+  expect(await dragWordsOver(context, page, x + 200, y)).toEqual([false]);
+  await expectNoPopup(page, worker);
+});
+
+test('OPEN-1: a drag from elsewhere is left alone right after one that opened a popup', async ({ context, page, worker }) => {
+  const from = await link(page);
+  await dragAndDrop(page, from, 200);
+  await expect.poll(() => popups(worker)).toHaveLength(1);
+  expect(await dragWordsOver(context, page, from.x + 200, from.y)).toEqual([false]);
+});
+
+test('OPEN-1, SITE-1: a drop is left alone when the site is blocked by then', async ({ page, worker }) => {
+  const { x, y } = await link(page);
+  await dragBy(page, { x, y }, 200);
+  await worker.evaluate(() => chrome.storage.sync.set({ blockedSites: ['localhost'] }));
+  await page.waitForTimeout(500); // the page has to hear of the change
+  await page.mouse.move(x + 210, y);
+  await page.mouse.up();
   await expectNoPopup(page, worker);
 });
 

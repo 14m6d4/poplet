@@ -127,11 +127,14 @@ for (const [name, between] of Object.entries({
   });
 }
 
-test('OPEN-1: neither a held modifier, nor one used for a capital letter or a click, nor two slow taps are a double-tap', async ({ page, worker }) => {
+test('OPEN-1: neither a held modifier, nor one used for a capital letter, nor two slow taps are a double-tap', async ({ page, worker }) => {
   const { x, y } = await pointOn(page.locator('#link'));
   await hover(page, { x, y });
-  for (let repeats = 0; repeats < 5; repeats++) await page.keyboard.down('Shift');
+  await page.keyboard.down('Shift');
+  await page.waitForTimeout(700);
+  await page.keyboard.down('Shift'); // repeats while it is held
   await page.keyboard.up('Shift');
+  await page.keyboard.press('Shift');
   await page.waitForTimeout(700);
   await page.keyboard.press('Shift+A');
   await page.keyboard.press('Shift+B');
@@ -140,7 +143,6 @@ test('OPEN-1: neither a held modifier, nor one used for a capital letter or a cl
   await page.waitForTimeout(700);
   await page.keyboard.press('Shift');
   await expectNoPopup(page, worker);
-  // The last of those taps can be the first of the next two.
   await page.keyboard.press('Shift');
   await page.keyboard.press('Shift');
   await expect.poll(() => popups(worker)).toHaveLength(1);
