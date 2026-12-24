@@ -128,6 +128,12 @@ for (const stops of [false, true]) {
   });
 }
 
+test('OPEN-1: a drop opens a popup when the page prevents the dragover event to refuse the drop', async ({ page, site, worker }) => {
+  await page.evaluate(() => addEventListener('dragover', (event) => { event.preventDefault(); event.dataTransfer.dropEffect = 'none'; }));
+  await dragAndDrop(page, await link(page), 200);
+  await expect.poll(() => popups(worker)).toMatchObject([{ url: `${site}/target` }]);
+});
+
 for (const capture of [false, true]) {
   test(`OPEN-1: a drop opens a popup when the page only stops the dragover event while it ${capture ? 'goes down' : 'bubbles'}`, async ({ page, site, worker }) => {
     await page.evaluate((options) => document.body.addEventListener('dragover', (event) => event.stopPropagation(), options), { capture });

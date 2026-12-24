@@ -136,7 +136,8 @@ function takeDrop(event) {
   // the event was stopped.
   const isLast = event.cancelBubble || (event.currentTarget === window && event.eventPhase === Event.BUBBLING_PHASE);
   if (!isLast) return;
-  if (!dragged || !mayTrigger('drag', event) || event.defaultPrevented || distance(dragged, event) < 50) return;
+  if (!dragged || !mayTrigger('drag', event) || distance(dragged, event) < 50) return;
+  if (event.defaultPrevented && event.dataTransfer.dropEffect !== 'none') return;
   // The browser itself drops into text fields.
   if (pathOf(event)[0].matches?.(':read-write')) return;
   event.preventDefault();
