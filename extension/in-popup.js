@@ -36,14 +36,22 @@ window.addEventListener('click', (event) => {
   });
 }, true);
 
-// Whether a dialog or popover that Esc closes is open under this root, shadow DOM included.
-function closesOnEsc(root) {
-  return root.querySelector(':modal, dialog[open]:is([closedby="any" i], [closedby="closerequest" i]), :popover-open:not([popover="manual" i])')
-    || [...root.querySelectorAll('*')].some((element) => {
-      const shadow = element instanceof HTMLElement && chrome.dom.openOrClosedShadowRoot(element);
-      return shadow && closesOnEsc(shadow);
-    });
+const OPEN = 'dialog[open], :popover-open';
+const CLOSES_ON_ESC = ':modal, dialog:is([closedby="any" i], [closedby="closerequest" i]), [popover]:not([popover="manual" i])';
+
+// The open dialogs and popovers under this root, shadow DOM included.
+function openIn(root) {
+  return [...root.querySelectorAll(OPEN), ...[...root.querySelectorAll('*')].flatMap((element) => {
+    const shadow = element instanceof HTMLElement && chrome.dom.openOrClosedShadowRoot(element);
+    return shadow ? openIn(shadow) : [];
+  })];
 }
+
+// What was open before the page got the key, to see afterwards whether the page closed any of it.
+let openBeforeEsc = [];
+window.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && event.isTrusted && inPopup) openBeforeEsc = openIn(document);
+}, true);
 
 // CLOSE-2. Not in the capture phase: a key the page stops never gets here.
 window.addEventListener('keydown', (event) => {
@@ -51,9 +59,10 @@ window.addEventListener('keydown', (event) => {
   // A repeat comes from the press that already closed a dialog or left fullscreen.
   if (event.repeat || event.isComposing || document.fullscreenElement) return;
   // The browser closes these itself, after this event.
-  if (closesOnEsc(document)) return;
+  if (openIn(document).some((element) => element.matches(CLOSES_ON_ESC))) return;
   // Later listeners of the page can still handle the key.
   setTimeout(() => {
-    if (!event.defaultPrevented) chrome.runtime?.sendMessage({ type: 'closePopup' });
+    const closedByPage = openBeforeEsc.some((element) => !element.isConnected || !element.matches(OPEN));
+    if (!event.defaultPrevented && !closedByPage) chrome.runtime?.sendMessage({ type: 'closePopup' });
   });
 });

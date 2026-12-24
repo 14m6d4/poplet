@@ -59,6 +59,22 @@ for (const [name, prepare] of Object.entries({
     document.body.insertAdjacentHTML('beforeend', '<dialog closedby="any">Menu</dialog>');
     document.querySelector('dialog').show();
   }),
+  'the page closes its dialog itself': (popup) => popup.evaluate(() => {
+    document.body.insertAdjacentHTML('beforeend', '<dialog><button>OK</button></dialog>');
+    const dialog = document.querySelector('dialog');
+    dialog.showModal();
+    document.addEventListener('keydown', () => dialog.close());
+  }),
+  'the page hides its manual popover itself': (popup) => popup.evaluate(() => {
+    document.body.insertAdjacentHTML('beforeend', '<div popover="manual">Menu</div>');
+    const popover = document.querySelector('[popover]');
+    popover.showPopover();
+    document.addEventListener('keydown', () => popover.hidePopover());
+  }),
+  'the page removes its open dialog itself': (popup) => popup.evaluate(() => {
+    document.body.insertAdjacentHTML('beforeend', '<dialog open>Menu</dialog>');
+    document.addEventListener('keydown', () => document.querySelector('dialog').remove());
+  }),
   'it closes a dialog in nested shadow DOM': (popup) => popup.evaluate(() => {
     const outer = document.body.appendChild(document.createElement('div')).attachShadow({ mode: 'closed' });
     outer.innerHTML = '<p></p>';
