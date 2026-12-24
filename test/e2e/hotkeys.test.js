@@ -1,8 +1,7 @@
-const { test, expect, popups, ready } = require('./fixtures.js');
+const { test, expect, popups } = require('./fixtures.js');
 
 test.beforeEach(async ({ page, site, worker }) => {
   await page.goto(`${site}/form.html`);
-  await ready(page);
 });
 
 const toggle = (options) => options.getByRole('group', { name: 'Turn a page into a popup and back' });

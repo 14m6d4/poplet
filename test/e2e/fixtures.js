@@ -64,7 +64,16 @@ const test = base.extend({
   },
 
   page: async ({ context }, use) => {
-    await use(context.pages()[0]);
+    const page = context.pages()[0];
+    for (const name of ['goto', 'reload']) {
+      const load = page[name].bind(page);
+      page[name] = async (...args) => {
+        const response = await load(...args);
+        await ready(page);
+        return response;
+      };
+    }
+    await use(page);
   },
 
   // The extension's service worker. evaluate() on it can call any chrome.* API.
@@ -168,7 +177,7 @@ function focusWindow(worker, id) {
 }
 
 // Waits until the content scripts of a loaded page have read the settings. Before that they leave every
-// key to the page, and only a test is fast enough to press one.
+// key and click to the page, and only a test is fast enough to make one.
 async function ready(page) {
   const session = await page.context().newCDPSession(page);
   const worlds = [];
