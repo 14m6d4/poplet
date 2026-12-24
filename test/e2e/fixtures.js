@@ -28,6 +28,18 @@ function copyWithDisplay() {
   return copy;
 }
 
+// With a new profile, Chromium on Windows signs in with a blank password to see if the account has one. Windows
+// counts each as a failed sign-in, and locks the user out after a few. This profile says that was checked already.
+// Every browser a test or a script starts on Windows needs it.
+function newProfile() {
+  if (process.platform !== 'win32') return '';
+  const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'poplet-profile-'));
+  fs.writeFileSync(path.join(profile, 'Local State'), JSON.stringify({
+    password_manager: { os_password_blank: false, os_password_last_changed: '9000000000000000000' },
+  }));
+  return profile;
+}
+
 const test = base.extend({
   // Serves test/e2e/pages; any other path answers with a page titled after it. The title of /slow-title comes late.
   site: [async ({}, use) => {
@@ -56,7 +68,8 @@ const test = base.extend({
   }, { scope: 'worker' }],
 
   context: async ({ extension }, use) => {
-    const context = await chromium.launchPersistentContext('', {
+    const profile = newProfile();
+    const context = await chromium.launchPersistentContext(profile, {
       channel: 'chromium',
       headless: !headed,
       viewport: null, // a fixed viewport would resize the popups
@@ -67,6 +80,7 @@ const test = base.extend({
     });
     await use(context);
     await context.close();
+    if (profile) fs.rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   },
 
   page: async ({ context }, use) => {
