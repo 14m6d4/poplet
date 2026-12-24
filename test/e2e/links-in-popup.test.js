@@ -1,4 +1,4 @@
-const { test, expect, windows, popups, focusWindow, openLinkPopup, popupIds, addFrame } = require('./fixtures.js');
+const { test, expect, windows, popups, focusWindow, ready, openLinkPopup, popupIds, addFrame } = require('./fixtures.js');
 
 let normalId;
 
@@ -74,6 +74,8 @@ test('OPEN-4, CLOSE-1: a tab that closes at once does not make its popup close, 
   const { popup, id } = await openLinkPopup(page, worker, `${site}/one`);
   await stopWorker();
   await popup.evaluate(() => { const child = window.open('/two'); setTimeout(() => child.close(), 0); });
+  // A worker that is just starting can run focusWindow before the browser tells it of the tab, unlike a real focus.
+  await expect.poll(() => worker.evaluate(async () => (await chrome.storage.session.get('popupTabCreatedAt')).popupTabCreatedAt)).toBeTruthy();
   await focusWindow(worker, normalId);
   await page.waitForTimeout(300);
   expect(await popups(worker)).toMatchObject([{ id }]);
@@ -373,6 +375,7 @@ test('OPEN-4: a click that a page in a cross-origin iframe handles itself does n
 test('OPEN-4: links keep navigating the popup after it went to another page and back', async ({ page, site, worker }) => {
   const { popup } = await openLinkPopup(page, worker, `${site}/one`);
   await popup.goto(`${site.replace('localhost', '127.0.0.1')}/popup.html`);
+  await ready(popup, { inPopup: true });
   await popup.click('#blank');
   await popup.waitForURL(/target$/);
   // Not goBack(): it waits for a load that a page from the back/forward cache does not have.
@@ -442,6 +445,7 @@ test('OPEN-4: links navigate a popup that was made from a tab', async ({ context
   await popup.evaluate(() => { window.open('/popup.html'); });
   const child = await opened;
   await expect.poll(() => popupIds(worker)).toHaveLength(2);
+  await ready(child, { inPopup: true });
   await child.click('#blank');
   await child.waitForURL(`${site}/target`);
   expect(await windows(worker)).toHaveLength(3);

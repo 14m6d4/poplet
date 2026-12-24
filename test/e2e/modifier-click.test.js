@@ -1,4 +1,4 @@
-const { test, expect, windows, popups } = require('./fixtures.js');
+const { test, expect, windows, popups, linkPlaces } = require('./fixtures.js');
 
 test.beforeEach(async ({ page, site, worker }) => {
   await page.goto(`${site}/links.html`);
@@ -26,28 +26,16 @@ test('OPEN-2: a bare image opens its own URL', async ({ page, site, worker }) =>
   await expect.poll(() => popups(worker)).toMatchObject([{ url: `${site}/image.svg` }]);
 });
 
-for (const [name, find] of Object.entries({
-  'an image inside a link': (page) => page.locator('#linked-image'),
-  'an SVG link': (page) => page.locator('#svg-link'),
-  'a link in open shadow DOM': (page) => page.locator('#open-shadow-link'),
-  'a link in an iframe': (page) => page.frameLocator('#same-origin').locator('#link'),
-  'a link in a cross-origin iframe': (page) => page.frameLocator('#cross-origin').locator('#link'),
-  'a link in a srcdoc iframe': (page) => page.frameLocator('#srcdoc').locator('#link'),
-})) {
+for (const [name, place] of Object.entries(linkPlaces)) {
   test(`OPEN-1: Shift+click works on ${name}`, async ({ page, worker }) => {
-    await find(page).waitFor();
-    // Chromium drops input to a cross-origin iframe that moved within the last half second.
-    if (name.includes('cross-origin')) await page.waitForTimeout(600);
-    await find(page).click(shift);
+    const { x, y } = await place(page);
+    await page.keyboard.down('Shift');
+    await page.mouse.click(x, y);
+    await page.keyboard.up('Shift');
     await expect.poll(() => popups(worker)).toMatchObject([{ url: expect.stringMatching(/\/target$/) }]);
     expect(await windows(worker)).toHaveLength(2);
   });
 }
-
-test('OPEN-1: Shift+click works on a link in closed shadow DOM', async ({ page, site, worker }) => {
-  await page.click('#closed-shadow', { ...shift, position: { x: 10, y: 8 } });
-  await expect.poll(() => popups(worker)).toMatchObject([{ url: `${site}/target` }]);
-});
 
 test('OPEN-2: links that are not http or https are left to the browser', async ({ page, worker }) => {
   await page.click('#script', shift);
