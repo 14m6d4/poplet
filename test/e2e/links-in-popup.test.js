@@ -3,7 +3,7 @@ const { test, expect, windows, popups, focusWindow, openLinkPopup, popupIds } = 
 let normalId;
 
 test.beforeEach(async ({ page, site, worker }) => {
-  await page.goto(`${site}/links.html`);
+  await page.goto(`${site}/source`);
   normalId = (await windows(worker))[0].id;
 });
 
@@ -51,12 +51,12 @@ for (const [name, click] of Object.entries({
   'Ctrl+click': { modifiers: ['Control'] },
 })) {
   test(`OPEN-4: ${name} in a popup opens a tab in the normal window and closes nothing`, async ({ page, site, worker }) => {
-    const { popup } = await openLinkPopup(page, worker, `${site}/links.html`);
+    const { popup } = await openLinkPopup(page, worker, `${site}/popup.html`);
     await focusNormalWithNextTab(worker);
-    await popup.click('#link', click);
+    await popup.click('#plain', click);
     await expect.poll(() => tabsOf(worker, normalId)).toMatchObject([{}, { url: `${site}/target`, active: false }]);
     await page.waitForTimeout(300);
-    expect(await popups(worker)).toMatchObject([{ url: `${site}/links.html` }]);
+    expect(await popups(worker)).toMatchObject([{ url: `${site}/popup.html` }]);
   });
 }
 
@@ -69,15 +69,15 @@ test('OPEN-4: a tab opened from a normal window stays a tab, and does not hold b
 });
 
 test('OPEN-4, CLOSE-1: only the first focus within a second of the new tab is not the user going back', async ({ page, site, worker }) => {
-  const { popup } = await openLinkPopup(page, worker, `${site}/links.html`);
+  const { popup } = await openLinkPopup(page, worker, `${site}/popup.html`);
   await focusNormalWithNextTab(worker);
-  await popup.click('#link', { button: 'middle' });
+  await popup.click('#plain', { button: 'middle' });
   await expect.poll(() => tabsOf(worker, normalId)).toHaveLength(2);
   await focusWindow(worker, normalId);
   await expect.poll(() => popups(worker)).toEqual([]);
 
-  const { popup: next } = await openLinkPopup(page, worker, `${site}/links.html`);
-  await next.click('#link', { button: 'middle' });
+  const { popup: next } = await openLinkPopup(page, worker, `${site}/popup.html`);
+  await next.click('#plain', { button: 'middle' });
   await page.waitForTimeout(1100);
   await focusWindow(worker, normalId);
   await expect.poll(() => popups(worker)).toEqual([]);
@@ -98,14 +98,15 @@ test('OPEN-4, CLOSE-4: a foreign popup, and what it opens, is left alone', async
 test('OPEN-4: a trigger in a popup opens another popup, with the first one as its source window', async ({ page, site, worker, options }) => {
   await options.getByRole('combobox', { name: 'Modifier' }).selectOption('Ctrl');
   await page.bringToFront();
+  await page.goto(`${site}/popup.html`);
   const opened = page.context().waitForEvent('page');
-  await page.click('#link', { modifiers: ['Control'] });
+  await page.click('#plain', { modifiers: ['Control'] });
   const popup = await opened;
   await expect.poll(() => popupIds(worker)).toHaveLength(1);
   const [id] = await popupIds(worker);
-  await popup.goto(`${site}/links.html`);
-  await popup.click('#link', { modifiers: ['Control'] });
-  await expect.poll(async () => (await popups(worker)).map(({ url }) => url)).toEqual([`${site}/links.html`, `${site}/target`]);
+  await popup.goto(`${site}/popup.html`);
+  await popup.click('#plain', { modifiers: ['Control'] });
+  await expect.poll(async () => (await popups(worker)).map(({ url }) => url)).toEqual([`${site}/popup.html`, `${site}/target`]);
   await expect.poll(() => worker.evaluate(async () => Object.values((await chrome.storage.session.get('popups')).popups).map((popup) => popup.sourceWindowId))).toEqual([normalId, id]);
 });
 
