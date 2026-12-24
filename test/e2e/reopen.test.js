@@ -1,4 +1,4 @@
-const { test, expect, windows, popups, popupIds, focusWindow, ready, openLinkPopup } = require('./fixtures.js');
+const { test, expect, windows, popups, popupIds, focusWindow, ready, openLinkPopup, newPopupId } = require('./fixtures.js');
 
 let normalId;
 
@@ -24,8 +24,7 @@ async function reopen(from, worker) {
   const popup = await opened;
   await popup.waitForLoadState();
   await ready(popup);
-  await expect.poll(async () => (await popupIds(worker)).length).toBe(before.length + 1);
-  const id = (await popupIds(worker)).find((id) => !before.includes(id));
+  const id = await newPopupId(worker, before);
   return { popup, id, window: (await popups(worker)).find((window) => window.id === id) };
 }
 
