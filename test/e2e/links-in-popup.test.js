@@ -180,6 +180,22 @@ test('OPEN-4: a tab opened by script becomes a link popup when no normal window 
   await expect.poll(() => windows(worker)).toMatchObject([{ id }, { type: 'popup', url: `${site}/two` }]);
 });
 
+for (const [name, click] of Object.entries({
+  'middle click': { button: 'middle' },
+  'Ctrl+click': { modifiers: ['Control'] },
+})) {
+  test(`OPEN-4: ${name} in a popup opens a normal window when none is open`, async ({ page, site, worker }) => {
+    const { popup, id } = await openLinkPopup(page, worker, `${site}/popup.html`);
+    await worker.evaluate((windowId) => chrome.windows.remove(windowId), normalId);
+    await expect.poll(() => windows(worker)).toHaveLength(1);
+    await popup.click('#plain', click);
+    await expect.poll(() => windows(worker)).toHaveLength(2);
+    await popup.waitForTimeout(500);
+    expect(await popupIds(worker)).toEqual([id]);
+    expect(await windows(worker)).toMatchObject([{ id }, { type: 'normal', url: `${site}/target` }]);
+  });
+}
+
 test('OPEN-4: a tab opened from a normal window stays a tab, and does not hold back auto-close', async ({ page, site, worker }) => {
   await openLinkPopup(page, worker, `${site}/one`);
   await focusNormalWithNextTab(worker);
