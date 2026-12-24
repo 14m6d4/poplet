@@ -1,0 +1,21 @@
+{
+  "manifest_version": 3,
+  "name": "Poplet",
+  "version": "0.1.0",
+  "description": "Open links, images, searches and pages in a popup window, without leaving the page you are reading.",
+  "minimum_chrome_version": "126",
+  "permissions": ["contextMenus", "storage", "system.display"],
+  "host_permissions": ["<all_urls>"],
+  "background": { "service_worker": "background.js" },
+  "action": {},
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["lib/url.js", "lib/site.js", "lib/settings.js", "lib/hotkey.js", "gestures.js", "content.js", "selection.js", "menu.js", "in-popup.js", "pin.js", "hotkeys.js", "dim.js"],
+      "run_at": "document_start",
+      "all_frames": true,
+      "match_origin_as_fallback": true
+    }
+  ],
+  "options_ui": { "page": "options.html", "open_in_tab": true }
+}

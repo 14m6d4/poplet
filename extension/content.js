@@ -1,0 +1,90 @@
+let settings;
+
+async function loadSettings() {
+  settings = readSettings(await chrome.storage.sync.get());
+}
+
+loadSettings();
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === 'sync') loadSettings();
+});
+
+// Whether this trigger may act on the event.
+function mayTrigger(name, event) {
+  // runtime.id is gone in pages that outlive an update of the extension: leave the event alone there.
+  return Boolean(settings?.[name] && event.isTrusted && chrome.runtime?.id && !isBlockedHere());
+}
+
+// SITE-1: a frame counts as its own site and as that of every page around it. about:blank and srcdoc have no
+// site of their own, and origin gives that of the page that wrote them.
+function isBlockedHere() {
+  return isBlockedSite(settings.blockedSites, [location.origin, origin, ...location.ancestorOrigins]);
+}
+
+// On window in the capture phase from document start, so this runs before any handler of the site.
+window.addEventListener('click', (event) => {
+  if (!mayTrigger('modifierClick', event) || !isModifierHeld(event)) return;
+  const url = targetUrl(pathOf(event));
+  if (!url) return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  // A click made with the keyboard has detail 0 and claims to be at 0, 0.
+  const pointer = event.detail ? { x: event.screenX, y: event.screenY } : undefined;
+  chrome.runtime.sendMessage({ type: 'open', url, pointer });
+}, true);
+
+function hasNoModifier(event) {
+  return !(event.shiftKey || event.ctrlKey || event.altKey || event.metaKey);
+}
+
+// True when the configured modifier is down and no other one is.
+function isModifierHeld(event) {
+  return ['shift', 'ctrl', 'alt', 'meta'].every((key) => event[`${key}Key`] === (key === settings.modifier));
+}
+
+// The elements under the pointer, innermost first. composedPath() stops at a closed shadow root,
+// so look inside those by position.
+function pathOf(event) {
+  return pathInside(event.composedPath(), event);
+}
+
+// Adds what is at this point inside the first element of the path, which can also be the document, and the closed
+// shadow roots around that.
+function pathInside(path, event) {
+  for (;;) {
+    const root = path[0] === document ? document : path[0] instanceof HTMLElement && chrome.dom.openOrClosedShadowRoot(path[0]);
+    const element = root && root.elementFromPoint(event.clientX, event.clientY);
+    if (!element || !root.contains(element)) break;
+    path = [element, ...path];
+  }
+  const around = [];
+  for (let element = path[0]; element instanceof Element;) {
+    around.push(element);
+    element = slotOf(element) ?? element.parentElement ?? element.getRootNode().host;
+  }
+  return [...new Set([...around, ...path])];
+}
+
+// The slot that shows an element. assignedSlot does not tell of one in a closed shadow root.
+function slotOf(element) {
+  if (element.assignedSlot || !(element.parentElement instanceof HTMLElement)) return element.assignedSlot;
+  const slots = chrome.dom.openOrClosedShadowRoot(element.parentElement)?.querySelectorAll('slot') ?? [];
+  return [...slots].find((slot) => slot.assignedElements().includes(element));
+}
+
+// The URL a trigger opens for these elements, or undefined to leave them to the browser.
+function targetUrl(path) {
+  const link = linkIn(path);
+  const image = path[0] instanceof HTMLImageElement ? path[0].currentSrc : undefined;
+  const url = link ? linkUrl(link) : image;
+  return isWebUrl(url) ? url : undefined;
+}
+
+function linkIn(path) {
+  return path.find((node) => node instanceof Element && node.matches(':any-link'));
+}
+
+function linkUrl(link) {
+  // An SVG link's href is an object that holds the attribute as written.
+  return typeof link.href === 'string' ? link.href : URL.parse(link.href.baseVal, link.baseURI)?.href;
+}

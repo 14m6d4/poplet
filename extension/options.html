@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Poplet options</title>
+  <link rel="stylesheet" href="options.css">
+  <script src="lib/url.js" defer></script>
+  <script src="lib/site.js" defer></script>
+  <script src="lib/settings.js" defer></script>
+  <script src="lib/hotkey.js" defer></script>
+  <script src="lib/state.js" defer></script>
+  <script src="options.js" defer></script>
+</head>
+<body>
+  <main>
+    <h1>Poplet options</h1>
+    <!-- options.js binds every control to the setting its name attribute gives. -->
+    <form id="settings">
+      <section aria-labelledby="basic">
+        <h2 id="basic">Basic</h2>
+        <section>
+          <h3>Opening</h3>
+          <label><input type="checkbox" name="modifierClick"> Modifier+click</label>
+          <label>Modifier
+            <select name="modifier">
+              <option value="shift">Shift</option>
+              <option value="ctrl">Ctrl</option>
+              <option value="alt">Alt</option>
+            </select>
+          </label>
+          <label><input type="checkbox" name="contextMenu"> Context menu</label>
+          <label>Toolbar icon
+            <select name="toolbarIcon">
+              <option value="options">Opens the options</option>
+              <option value="page">Turns the page into a popup</option>
+              <option value="search">Searches the selected text</option>
+            </select>
+          </label>
+        </section>
+        <section>
+          <h3>Hotkeys</h3>
+          <p id="hotkey-help">To change a hotkey, select its field and press the new combination.</p>
+          <fieldset class="hotkey">
+            <legend>Turn a page into a popup and back</legend>
+            <label>Hotkey <input name="hotkeyToggle" readonly placeholder="None" aria-describedby="hotkey-help"></label>
+            <button type="button" value="clear">Clear</button>
+            <button type="button" value="reset">Reset</button>
+          </fieldset>
+          <fieldset class="hotkey">
+            <legend>Search the selected text</legend>
+            <label>Hotkey <input name="hotkeySearch" readonly placeholder="None" aria-describedby="hotkey-help"></label>
+            <button type="button" value="clear">Clear</button>
+            <button type="button" value="reset">Reset</button>
+          </fieldset>
+          <fieldset class="hotkey">
+            <legend>Pin or unpin a popup</legend>
+            <label>Hotkey <input name="hotkeyPin" readonly placeholder="None" aria-describedby="hotkey-help"></label>
+            <button type="button" value="clear">Clear</button>
+            <button type="button" value="reset">Reset</button>
+          </fieldset>
+          <fieldset class="hotkey">
+            <legend>Reopen the last closed popup</legend>
+            <label>Hotkey <input name="hotkeyReopen" readonly placeholder="None" aria-describedby="hotkey-help"></label>
+            <button type="button" value="clear">Clear</button>
+            <button type="button" value="reset">Reset</button>
+          </fieldset>
+          <p id="hotkey-message" role="status"></p>
+          <p>Hotkeys do not work on browser pages, in extension stores, or while the address bar has focus. Use the context menu or the toolbar icon there.</p>
+        </section>
+        <section>
+          <h3>Closing</h3>
+          <label><input type="checkbox" name="autoClose"> Close link popups when I go back to a normal window</label>
+          <label><input type="checkbox" name="keepAudible"> Keep link popups that are playing audio</label>
+          <label><input type="checkbox" name="closeOnEsc"> Esc closes the focused popup</label>
+        </section>
+        <section>
+          <h3>Position and size</h3>
+          <label>Position
+            <select name="position">
+              <option value="pointer">Near the pointer</option>
+              <option value="centre">Centre</option>
+              <option value="top">Top edge</option>
+              <option value="bottom">Bottom edge</option>
+              <option value="left">Left edge</option>
+              <option value="right">Right edge</option>
+              <option value="top-left">Top left corner</option>
+              <option value="top-right">Top right corner</option>
+              <option value="bottom-left">Bottom left corner</option>
+              <option value="bottom-right">Bottom right corner</option>
+            </select>
+          </label>
+          <label>Default width <input type="number" name="defaultWidth" min="200" required></label>
+          <label>Default height <input type="number" name="defaultHeight" min="200" required></label>
+          <label>Remember size
+            <select name="rememberSize">
+              <option value="site">Per site</option>
+              <option value="one">One size</option>
+              <option value="off">Off</option>
+            </select>
+          </label>
+          <button type="button" id="clear-sizes">Clear remembered sizes</button> <output id="sizes-cleared"></output>
+        </section>
+        <fieldset name="engines" aria-describedby="engine-help">
+          <legend><h3>Engines</h3></legend>
+          <p id="engine-help">Selected text is searched with the first engine, and the context menu offers each of them. Write %s in the URL where the text goes.</p>
+          <ol id="engines"></ol>
+          <button type="button" value="add">Add engine</button>
+          <p id="engine-message" role="status"></p>
+        </fieldset>
+      </section>
+      <section aria-labelledby="advanced">
+        <h2 id="advanced">Advanced</h2>
+        <section>
+          <h3>More ways to open</h3>
+          <label><input type="checkbox" name="drag"> Drag a link, an image or selected text, and drop it on nothing</label>
+          <label><input type="checkbox" name="doubleTap"> Double-tap the modifier with the pointer on a link, an image or selected text</label>
+          <label><input type="checkbox" name="longPress"> Long press on a link or an image</label>
+          <label>Long press time (ms) <input type="number" name="longPressMs" min="200" max="5000" required></label>
+        </section>
+        <section>
+          <h3>Pages and tabs</h3>
+          <label><input type="checkbox" name="duplicatePage"> Duplicate the page instead of moving its tab</label>
+          <label><input type="checkbox" name="promoteOnMaximize"> Maximizing a popup turns it into a tab</label>
+        </section>
+        <section>
+          <h3>Source page</h3>
+          <label><input type="checkbox" name="dim"> Dim the source page</label>
+          <label>Dimming (%) <input type="number" name="dimAmount" min="0" max="100" required></label>
+        </section>
+        <fieldset name="blockedSites" aria-describedby="site-help">
+          <legend><h3>Blocked sites</h3></legend>
+          <p id="site-help">On the pages of these sites and of their subdomains, modifier+click, drag and drop, double-tap and long press do nothing. The context menu and hotkeys still work.</p>
+          <ul id="sites"></ul>
+          <label>Site <input id="site" inputmode="url" autocapitalize="off" spellcheck="false" placeholder="example.com"></label>
+          <button type="button" value="add">Add site</button>
+          <p id="site-message" role="status"></p>
+        </fieldset>
+      </section>
+    </form>
+    <template id="engine">
+      <li>
+        <fieldset>
+          <legend></legend>
+          <label>Name <input class="name"></label>
+          <label>URL <input class="url" inputmode="url" spellcheck="false"></label>
+          <button type="button" value="up">Move up</button>
+          <button type="button" value="down">Move down</button>
+          <button type="button" value="remove">Remove</button>
+        </fieldset>
+      </li>
+    </template>
+  </main>
+</body>
+</html>
