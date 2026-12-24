@@ -36,6 +36,22 @@ test('SET-1: an invalid value falls back for that setting only', () => {
   }
 });
 
+test('SET-1: whichever setting is invalid, only that one falls back', () => {
+  const stored = {
+    modifierClick: false, modifier: 'alt', drag: true, doubleTap: true, longPress: true, longPressMs: 900,
+    blockedSites: ['a.test'], duplicatePage: true, promoteOnMaximize: false,
+    hotkeyToggle: 'Ctrl+1', hotkeySearch: 'Ctrl+2', hotkeyPin: 'F2', hotkeyReopen: '',
+    engines: [{ name: 'A', url: 'https://a.test/%s' }], contextMenu: false, toolbarIcon: 'page',
+    position: 'centre', rememberSize: 'one', defaultWidth: 640, defaultHeight: 480,
+    dim: false, dimAmount: 50, autoClose: false, keepAudible: false, closeOnEsc: false,
+  };
+  assert.deepEqual(readSettings(stored), stored);
+  const defaults = readSettings({});
+  for (const name of Object.keys(defaults)) {
+    assert.deepEqual(readSettings({ ...stored, [name]: { not: 'valid' } }), { ...stored, [name]: defaults[name] }, name);
+  }
+});
+
 test('SET-1, OPEN-3, ACT-1, KEY-1: the documented defaults of toggling', () => {
   const { duplicatePage, promoteOnMaximize, hotkeyToggle } = readSettings({});
   assert.deepEqual({ duplicatePage, promoteOnMaximize, hotkeyToggle }, { duplicatePage: false, promoteOnMaximize: true, hotkeyToggle: 'Alt+P' });
