@@ -1,4 +1,4 @@
-importScripts('lib/url.js', 'lib/state.js', 'lib/placement.js');
+importScripts('lib/url.js', 'lib/settings.js', 'lib/state.js', 'lib/placement.js');
 
 const DEFAULT_SIZE = { width: 900, height: 900 };
 
@@ -11,6 +11,30 @@ chrome.runtime.onMessage.addListener((message, sender) => {
 chrome.windows.onRemoved.addListener((windowId) => {
   updatePopups(({ [windowId]: closed, ...others }) => others);
 });
+
+chrome.windows.onFocusChanged.addListener((windowId) => {
+  if (windowId !== chrome.windows.WINDOW_ID_NONE) onFocus(windowId);
+});
+
+async function onFocus(windowId) {
+  // First of all, so that a popup which is still opening is not among them.
+  const popups = await getPopups();
+  if ((await chrome.windows.get(windowId)).type === 'normal') await autoClose(popups);
+}
+
+async function autoClose(popups) {
+  const settings = readSettings(await chrome.storage.sync.get());
+  if (!settings.autoClose) return;
+  for (const { id, state, tabs } of await chrome.windows.getAll({ populate: true })) {
+    if (popups[id]?.kind !== 'link' || state === 'minimized') continue;
+    if (settings.keepAudible && tabs.some((tab) => tab.audible)) continue;
+    chrome.windows.remove(id);
+  }
+}
+
+async function getPopups() {
+  return (await chrome.storage.session.get({ popups: {} })).popups;
+}
 
 // Open popups by window id: { kind: 'link', sourceWindowId }. A popup that is not in here is foreign.
 function updatePopups(change) {

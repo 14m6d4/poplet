@@ -56,7 +56,9 @@ const test = base.extend({
       channel: 'chromium',
       headless: !headed,
       viewport: null, // a fixed viewport would resize the popups
-      args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`, '--screen-info={1920x1080}'],
+      // Silent either way, but a tab only counts as playing audio without --mute-audio.
+      ignoreDefaultArgs: ['--mute-audio'],
+      args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`, '--screen-info={1920x1080}', '--disable-audio-output'],
     });
     await use(context);
     await context.close();
@@ -120,4 +122,18 @@ function focusWindow(worker, id) {
   }, [id, !headed]);
 }
 
-module.exports = { test, expect, windows, popups, focusWindow };
+// Opens a link popup that shows the URL, with a Shift+click in the page, and gives its Playwright page.
+async function openLinkPopup(page, url) {
+  const opened = page.context().waitForEvent('page');
+  await page.evaluate((href) => {
+    const link = Object.assign(document.createElement('a'), { id: 'opens-popup', href, textContent: 'Open' });
+    document.getElementById(link.id)?.remove();
+    document.body.prepend(link);
+  }, url);
+  await page.click('#opens-popup', { modifiers: ['Shift'] });
+  const popup = await opened;
+  await popup.waitForURL(url);
+  return popup;
+}
+
+module.exports = { test, expect, windows, popups, focusWindow, openLinkPopup };
