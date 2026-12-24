@@ -1,6 +1,6 @@
-// Temporary: logs how the browser reports maximizing. Usage: node test/diag.js <label> [browser args]
+// Temporary: does maximizing promote under real window managers? Usage: node test/diag.js <label> [browser args]
 const path = require('node:path');
-const { execSync } = require('node:child_process');
+const { execFileSync } = require('node:child_process');
 const { chromium } = require('@playwright/test');
 
 const [label, ...extra] = process.argv.slice(2);
@@ -13,65 +13,46 @@ async function main() {
     args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`, '--screen-info={1920x1080}', ...extra],
   });
   const worker = context.serviceWorkers()[0] ?? await context.waitForEvent('serviceworker');
-  log('version', context.browser()?.version());
-  if (process.platform === 'win32') await worker.evaluate(() => { const area = { left: 0, top: 0, width: 1920, height: 1080 }; chrome.system.display.getInfo = async () => [{ bounds: area, workArea: area }]; });
-  const popup = await worker.evaluate(async () => {
-    await chrome.storage.sync.set({ promoteOnMaximize: false });
-    globalThis.lines = [];
-    globalThis.pick = (w) => w && [w.state, w.left, w.top, w.width, w.height].join(' ');
-    globalThis.say = (text) => lines.push(`${(performance.now() - globalThis.start).toFixed(1)} ${text}`);
-    globalThis.start = performance.now();
-    chrome.windows.onBoundsChanged.addListener(async (w) => {
-      say(`EVENT ${w.id} ${pick(w)}`);
-      say(`  get-in-listener ${w.id} ${pick(await chrome.windows.get(w.id).catch(() => null))}`);
-    });
-    chrome.windows.onFocusChanged.addListener((id) => say(`FOCUS ${id}`));
-    const w = await chrome.windows.create({ type: 'popup', url: 'data:text/html,<title>DIAGPOPUP</title>', left: 200, top: 100, width: 700, height: 500 });
-    await new Promise((done) => setTimeout(done, 1500));
-    return w.id;
+  await worker.evaluate(() => {
+    globalThis.events = [];
+    chrome.windows.onBoundsChanged.addListener(({ state, left, top, width, height }) => events.push([state, left, top, width, height].join(' ')));
   });
-  const flush = async (title) => log(title + '\n    ' + (await worker.evaluate(() => lines.splice(0))).join('\n    '));
-  log('displays', JSON.stringify(await worker.evaluate(async () => (await chrome.system.display.getInfo()).map(({ bounds, workArea }) => ({ bounds, workArea })))));
-  await flush('opened ' + popup);
-
-  const step = async (title, update, command) => {
-    const sampling = worker.evaluate(async ([id, update]) => {
-      globalThis.start = performance.now();
-      if (update) chrome.windows.update(id, update).then((w) => say(`update resolved ${pick(w)}`), (error) => say(`update failed ${error.message}`));
-      let last;
-      for (const at of [0, 5, 10, 20, 35, 50, 75, 100, 150, 200, 300, 400, 500, 750, 1000, 1500, 2000]) {
-        await new Promise((done) => setTimeout(done, Math.max(0, at - (performance.now() - start))));
-        const now = pick(await chrome.windows.get(id));
-        if (now !== last) say(`get ${now}`);
-        last = now;
-      }
-      say(`final ${last}`);
-    }, [popup, update]);
-    if (command) {
-      try { log(command, execSync(command + ' 2>&1', { encoding: 'utf8' }).trim()); } catch (error) { log(command, 'failed', String(error.stdout).trim()); }
-    }
-    await sampling;
-    await flush(title);
+  const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+  const open = async () => {
+    const id = await worker.evaluate(async () => {
+      const [tab] = await chrome.tabs.query({ windowType: 'normal' });
+      await openPopup({ url: 'data:text/html,<title>DIAGPOPUP</title>' }, 'link', tab);
+      return (await chrome.windows.getAll({ windowTypes: ['popup'] }))[0].id;
+    });
+    await wait(1500);
+    await worker.evaluate(() => events.splice(0));
+    return id;
   };
+  const report = async (title, id, expected) => {
+    await wait(1500);
+    const [state, type, seen] = await worker.evaluate(async (id) => {
+      const popup = await chrome.windows.get(id).catch(() => undefined);
+      return [popup ? popup.state : 'gone', popup?.type, events.splice(0)];
+    }, id);
+    const promoted = state === 'gone';
+    log(promoted === expected ? 'PASS' : 'FAIL', title, 'promoted', promoted, state, type, JSON.stringify(seen));
+  };
+  const update = (id, change) => worker.evaluate(([id, change]) => chrome.windows.update(id, change), [id, change]);
 
-  for (const round of [1, 2]) {
-    await step(`API maximize ${round}`, { state: 'maximized' });
-    await step(`API restore ${round}`, { state: 'normal' });
+  for (const round of [1, 2, 3]) {
+    const id = await open();
+    const [{ workArea }] = await worker.evaluate(() => chrome.system.display.getInfo());
+    await update(id, workArea);
+    await report('resize to the work area ' + round, id, false);
+    await update(id, { left: 100, top: 100, width: 700, height: 500 });
+    await report('smaller ' + round, id, false);
+    await update(id, { state: 'maximized' });
+    await report('maximize by API ' + round, id, true);
+    if (!label.startsWith('x11')) continue;
+    const other = await open();
+    execFileSync('wmctrl', ['-r', 'DIAGPOPUP', '-b', 'add,maximized_vert,maximized_horz']);
+    await report('maximize by window manager ' + round, other, true);
   }
-  if (label.startsWith('x11')) {
-    await step('wmctrl list', null, 'wmctrl -m; wmctrl -lG');
-    for (const round of [1, 2]) {
-      await step(`WM maximize ${round}`, null, 'wmctrl -r DIAGPOPUP -b add,maximized_vert,maximized_horz');
-      await step(`WM restore ${round}`, null, 'wmctrl -r DIAGPOPUP -b remove,maximized_vert,maximized_horz');
-    }
-  }
-  const area = await worker.evaluate(async () => (await chrome.system.display.getInfo())[0].workArea);
-  await step('resize to the work area', area);
-  await step('maximize from the work area', { state: 'maximized' });
-  await step('restore to the work area', { state: 'normal' });
-  await step('smaller', { left: 200, top: 100, width: 700, height: 500 });
-  await step('fullscreen', { state: 'fullscreen' });
-  await step('leave fullscreen', { state: 'normal' });
   await context.close();
 }
 
