@@ -39,6 +39,18 @@
           <button type="button" value="clear">Clear</button>
           <button type="button" value="reset">Reset</button>
         </fieldset>
+        <fieldset class="hotkey">
+          <legend>Pin or unpin a popup</legend>
+          <label>Hotkey <input name="hotkeyPin" readonly placeholder="None" aria-describedby="hotkey-help"></label>
+          <button type="button" value="clear">Clear</button>
+          <button type="button" value="reset">Reset</button>
+        </fieldset>
+        <fieldset class="hotkey">
+          <legend>Reopen the last closed popup</legend>
+          <label>Hotkey <input name="hotkeyReopen" readonly placeholder="None" aria-describedby="hotkey-help"></label>
+          <button type="button" value="clear">Clear</button>
+          <button type="button" value="reset">Reset</button>
+        </fieldset>
         <p id="hotkey-message" role="status"></p>
         <p>Hotkeys do not work on browser pages, in extension stores, or while the address bar has focus. Use the context menu or the toolbar icon there.</p>
       </section>
