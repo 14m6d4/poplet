@@ -155,6 +155,7 @@ test('OPEN-4, CLOSE-1: a tab the user opens while auto-close is closing a popup 
 });
 
 test('OPEN-4: a tab the user opens while a popup is open stays a tab', async ({ page, site, worker }) => {
+  await worker.evaluate(() => chrome.storage.sync.set({ autoClose: false })); // the tab gives the normal window the focus
   const { id } = await openLinkPopup(page, worker, `${site}/one`);
   await worker.evaluate(([windowId, url]) => chrome.tabs.create({ windowId, url }), [normalId, `${site}/two`]);
   await page.waitForTimeout(300);
@@ -188,6 +189,20 @@ for (const [name, click] of Object.entries({
     expect(await focusedWindow(worker)).toBe(id);
   });
 }
+
+test('ACT-4, OPEN-4: the source page stays dimmed when a middle click in its popup opens a tab', async ({ page, site, worker }) => {
+  const cover = page.locator('html > [popover]');
+  const { popup } = await openLinkPopup(page, worker, `${site}/popup.html`);
+  await expect(cover).toHaveCount(1);
+  await focusNormalWithNextTab(worker);
+  await popup.click('#plain', { button: 'middle' });
+  await expect.poll(() => tabsOf(worker, normalId)).toHaveLength(2);
+  await page.waitForTimeout(300);
+  await expect(cover).toHaveCount(1);
+
+  await focusWindow(worker, normalId);
+  await expect(cover).toHaveCount(0);
+});
 
 for (const [name, setUp] of Object.entries({
   'the modifier is another key': (options) => options.getByRole('combobox', { name: 'Modifier' }).selectOption('Alt'),
@@ -255,6 +270,7 @@ test('OPEN-4, CLOSE-1: only the first focus within a second of the new tab is no
 });
 
 test('OPEN-4, CLOSE-4: a foreign popup, and what it opens, is left alone', async ({ context, page, site, worker }) => {
+  await worker.evaluate(() => chrome.storage.sync.set({ autoClose: false })); // the tab gives the normal window the focus
   const { popup } = await openLinkPopup(page, worker, `${site}/one`);
   const opened = context.waitForEvent('page');
   await popup.evaluate(() => { window.open('/sign-in', '', 'width=400,height=300,left=50,top=60'); });

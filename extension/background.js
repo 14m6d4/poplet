@@ -69,14 +69,28 @@ async function onFocus(windowId, focusedAt) {
   await inOrder(async () => {
     if ((await chrome.windows.get(windowId)).type !== 'normal') {
       const tabs = await chrome.tabs.query({ active: true, windowType: 'normal' });
+      await endDimming(windowId, popups);
       return updateStored(chrome.storage.session, 'activeTabIds', [], () => tabs.map((tab) => tab.id));
     }
     const { popupTab } = await chrome.storage.session.get({ popupTab: { createdAt: 0 } });
     await updateStored(chrome.storage.session, 'popupTab', undefined, () => ({ createdAt: 0 }));
-    if (focusedAt - popupTab.createdAt > 1000) return autoClose(popups);
+    if (focusedAt - popupTab.createdAt > 1000) {
+      await endDimming(windowId, popups);
+      return autoClose(popups);
+    }
     // The user is still in the popup. With the focus left here, going back would give no event to close it on.
     if (popupTab.leavesFocus) await focusLastPopup();
   });
+}
+
+// ACT-4: the user is back in the source window of these popups. One that opened since then dims its page.
+async function endDimming(windowId, popupsThen) {
+  // The source page can have left the source window, for example with a popup that was promoted.
+  const tabs = await chrome.tabs.query({ windowId });
+  await updatePopups((popups) => Object.fromEntries(Object.entries(popups).map(([id, popup]) => {
+    const isSource = popup.sourceWindowId === windowId || tabs.some((tab) => tab.id === popup.dimmedTabId);
+    return [id, id in popupsThen && isSource ? { ...popup, dimmedTabId: undefined } : popup];
+  })));
 }
 
 async function focusLastPopup() {
@@ -147,13 +161,13 @@ chrome.contextMenus.onClicked.addListener(async ({ menuItemId, linkUrl, srcUrl, 
   // A click inside a PDF viewer can come without a real tab. It was in the tab in front.
   const hasTab = clickedTab?.id >= 0;
   const tab = hasTab ? clickedTab : (await chrome.tabs.query({ active: true, lastFocusedWindow: true }))[0];
-  if (menuItemId === 'openPage') return openPage(tab);
   if (menuItemId === 'promote') return promote(tab);
   if (menuItemId === 'pin') return togglePin(tab);
   // A page without content scripts has no pointer position to give, and the page around a PDF viewer an old one.
   const pointer = hasTab
     ? await chrome.tabs.sendMessage(tab.id, { type: 'menuPointer?' }, { frameId }).catch(() => undefined)
     : undefined;
+  if (menuItemId === 'openPage') return openPage(tab, pointer);
   // OPEN-2: an image inside a link opens the link.
   const url = linkUrl ?? srcUrl;
   if (menuItemId === 'openTarget') {
@@ -191,16 +205,10 @@ chrome.runtime.onStartup.addListener(() => buildMenu());
 chrome.storage.sync.onChanged.addListener(({ contextMenu, engines }) => {
   if (contextMenu || engines) buildMenu();
 });
-chrome.windows.onFocusChanged.addListener(async (windowId) => {
+chrome.windows.onFocusChanged.addListener((windowId) => {
   if (windowId === chrome.windows.WINDOW_ID_NONE) return;
   updateMenu(windowId);
   updateFocusOrder((ids) => [windowId, ...ids.filter((id) => id !== windowId)]);
-  // The source page can have left the source window, for example with a popup that was promoted.
-  const tabs = await chrome.tabs.query({ windowId });
-  updatePopups((popups) => Object.fromEntries(Object.entries(popups).map(([id, popup]) => {
-    const isSource = popup.sourceWindowId === windowId || tabs.some((tab) => tab.id === popup.dimmedTabId);
-    return [id, isSource ? { ...popup, dimmedTabId: undefined } : popup];
-  })));
 });
 // A new popup gets the focus before its record is written.
 chrome.storage.session.onChanged.addListener(({ popups }) => {
@@ -358,11 +366,11 @@ async function togglePin({ id, windowId }) {
 }
 
 // Turns a tab of a normal window into a page popup.
-async function openPage(tab) {
+async function openPage(tab, pointer) {
   if ((await chrome.windows.get(tab.windowId)).type !== 'normal') return;
   const { duplicatePage } = await loadSettings();
   const { id } = duplicatePage ? await chrome.tabs.duplicate(tab.id) : tab;
-  await openPopup({ tabId: id }, 'page', tab);
+  await openPopup({ tabId: id }, 'page', tab, pointer);
 }
 
 // Moves the tab of a popup into a normal window. Resolves false when the tab is not in a popup.

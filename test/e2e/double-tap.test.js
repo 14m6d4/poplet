@@ -107,6 +107,14 @@ test('OPEN-1: a double-tap next to the selected text, or over a password, opens 
   await expectNoPopup(page, worker);
 });
 
+test('OPEN-1: a double-tap on a link in an iframe opens only the link when the page around it is selected', async ({ page, worker }) => {
+  await page.evaluate(() => getSelection().selectAllChildren(document.body));
+  await hover(page, await linkPlaces['a link in an iframe'](page));
+  await doubleTap(page);
+  await page.waitForTimeout(500);
+  expect(await popups(worker)).toMatchObject([{ url: expect.stringMatching(/\/target$/) }]);
+});
+
 for (const [name, between] of Object.entries({
   'another key': ({ keyboard }) => keyboard.press('a'),
   'another modifier': ({ keyboard }) => keyboard.press('Control'),
