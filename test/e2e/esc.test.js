@@ -29,6 +29,26 @@ test('CLOSE-2: Esc closes a popup after the service worker was stopped', async (
   await expect.poll(() => popups(options)).toEqual([]);
 });
 
+test('CLOSE-2, CLOSE-3, ACT-1: Esc closes a page popup, but not the tab it is promoted to', async ({ context, page, worker }) => {
+  await context.newPage(); // keeps the source window open
+  await page.bringToFront();
+  await page.keyboard.press('Alt+P');
+  await expect.poll(() => popupIds(worker)).toHaveLength(1);
+  await page.keyboard.press('Alt+P');
+  await expect.poll(() => popups(worker)).toEqual([]);
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(300);
+  expect(page.isClosed()).toBe(false);
+
+  await page.keyboard.press('Alt+P');
+  await expect.poll(() => popupIds(worker)).toHaveLength(1);
+  // The page hears that it is in a popup just after the popup is on record.
+  await page.waitForTimeout(300);
+  await page.keyboard.down('Escape');
+  await expect.poll(() => popups(worker)).toEqual([]);
+  expect(page.isClosed()).toBe(true);
+});
+
 test('CLOSE-2: Esc can be turned off', async ({ page, site, worker, options }) => {
   await page.bringToFront();
   const { popup } = await openLinkPopup(page, worker, `${site}/one`);
