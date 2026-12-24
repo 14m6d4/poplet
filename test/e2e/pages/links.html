@@ -1,0 +1,24 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Links</title>
+<script>
+  window.clicks = [];
+  document.addEventListener('click', (event) => clicks.push(event.target.id));
+</script>
+<p><a id="link" href="/target">Link</a></p>
+<p><a id="image-link" href="/target"><img id="linked-image" src="/image.svg" width="40" height="40" alt=""></a></p>
+<p><img id="image" src="/image.svg" width="40" height="40" alt=""></p>
+<p><svg width="80" height="30"><a href="/target"><text id="svg-link" y="20">SVG</text></a></svg></p>
+<p><a id="mailto" href="mailto:someone@example.com">Mail</a></p>
+<p><a id="script" href="javascript:void(document.title = 'ran')">Script</a></p>
+<p id="open-shadow"></p>
+<p id="closed-shadow"></p>
+<iframe id="same-origin" src="/frame.html" height="60"></iframe>
+<iframe id="cross-origin" height="60"></iframe>
+<iframe id="srcdoc" height="60" srcdoc="<a id='link' href='/target'>Link</a>"></iframe>
+<script>
+  for (const mode of ['open', 'closed']) {
+    document.getElementById(mode + '-shadow').attachShadow({ mode }).innerHTML = '<a id="' + mode + '-shadow-link" href="/target">Shadow</a>';
+  }
+  document.getElementById('cross-origin').src = 'http://127.0.0.1:' + location.port + '/frame.html';
+</script>

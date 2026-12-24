@@ -2,7 +2,7 @@
 
 Open links, images, searches and pages in a popup window, without leaving the page you are reading. For Microsoft Edge and other Chromium browsers.
 
-**Status: specified, not implemented yet.** What it will do is in [`docs/PRD.md`](./docs/PRD.md).
+**Status: in development, not released.** Shift+click on a link or an image opens it in a popup, and the options page changes the modifier or turns this off. Everything else in the list below is still to come. The full specification is in [`docs/PRD.md`](./docs/PRD.md).
 
 - Shift+click a link, or use the context menu, to open it in a popup next to the pointer
 - Go back to your page and the popup closes itself, unless you pin it
@@ -11,6 +11,31 @@ Open links, images, searches and pages in a popup window, without leaving the pa
 - No tracking, no accounts, no network requests of its own
 
 Inspired by [Open in Popup Window](https://github.com/emvaized/open-in-popup-window-extension) by emvaized.
+
+## Install from source
+
+There is no build step: the `extension/` folder is the extension.
+
+1. Open `edge://extensions` (or `chrome://extensions`) and turn on **Developer mode**.
+2. Choose **Load unpacked** and select the `extension/` folder.
+3. Reload the tabs that were already open: Poplet starts working in a page when the page loads.
+
+The options are under **Details** → **Extension options**. To use Poplet in InPrivate or Incognito windows, allow it on the same page.
+
+## Tests
+
+With Node 24.5 or later:
+
+```sh
+npm ci
+npx playwright install chromium
+
+npm run test:unit   # pure functions
+npm run test:e2e    # the real extension in Chromium
+npm test            # both
+```
+
+The end-to-end tests run headless. Headless Chromium does not report window focus, so there the tests send that event themselves; `HEADED=1 npm run test:e2e -- --workers=1` runs them in visible windows with real focus.
 
 ## License
 
