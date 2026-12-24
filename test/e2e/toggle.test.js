@@ -1,4 +1,4 @@
-const { test, expect, windows, popups } = require('./fixtures.js');
+const { test, expect, windows, popups, focusWindow } = require('./fixtures.js');
 
 test.beforeEach(async ({ page, site, worker }) => {
   await page.goto(`${site}/form.html`);
@@ -73,6 +73,23 @@ test('ACT-1: an incognito popup never goes to a normal window that is not incogn
   await options.evaluate((id) => chrome.windows.update(id, { state: 'maximized' }), incognitoPopup.id);
   await expect.poll(async () => (await windows(options)).filter(({ incognito }) => incognito))
     .toMatchObject([{ type: 'normal', url: `${site}/target` }]);
+});
+
+test('ACT-1: the last focused window on its own side of incognito gets the tab, whatever had the focus since', async ({ context, incognitoPopup, options, site }) => {
+  const source = (await windows(options)).find(({ type, incognito }) => type === 'normal' && incognito);
+  const [last] = await options.evaluate(async (urls) => {
+    const ids = [];
+    for (const url of urls) ids.push((await chrome.windows.create({ incognito: true, url })).id);
+    return ids;
+  }, [`${site}/last`, `${site}/newest`]);
+  await options.evaluate((id) => chrome.windows.remove(id), source.id);
+  // Allowing incognito restarted the extension, so this is not the worker of the fixture.
+  await focusWindow(context.serviceWorkers().at(-1), last);
+  await options.evaluate(() => chrome.windows.create({}));
+  await expect.poll(() => options.evaluate(async () => (await chrome.windows.getLastFocused()).incognito)).toBe(false);
+  await options.evaluate((id) => chrome.windows.update(id, { state: 'maximized' }), incognitoPopup.id);
+  await expect.poll(() => popups(options)).toEqual([]);
+  await expect.poll(() => activeTab(options, last)).toBe(`${site}/target`);
 });
 
 test('ACT-1: maximizing leaves a popup alone when its option is off', async ({ page, options, worker }) => {
