@@ -5,6 +5,7 @@ importScripts('lib/url.js', 'lib/settings.js', 'lib/state.js', 'lib/placement.js
 chrome.runtime.onMessage.addListener((message, sender) => {
   if (message.type === 'open' && isWebUrl(message.url)) openPopup({ url: message.url }, 'link', sender.tab, message.pointer);
   if (message.type === 'hotkeyToggle') toggle(sender.tab);
+  if (message.type === 'hotkeyPin') togglePin(sender.tab);
   if (message.type === 'inPopup?') tellIfInPopup(sender.tab.id, { documentId: sender.documentId });
   if (message.type === 'closePopup') closePopup(sender.tab.windowId);
 });
@@ -31,12 +32,12 @@ chrome.tabs.onCreated.addListener((tab) => {
 
 chrome.tabs.onAttached.addListener((tabId) => tellIfInPopup(tabId));
 
-// Tells the frames of a tab whether they are in one of Poplet's popups.
+// Tells the frames of a tab whether they are in one of Poplet's popups, and whether that is pinned.
 async function tellIfInPopup(tabId, frames = {}) {
   const { windowId } = await chrome.tabs.get(tabId);
-  const inPopup = windowId in await getPopups();
+  const popup = (await getPopups())[windowId];
   // Without a page that listens, there is nobody to tell: a page that is still loading asks by itself.
-  await chrome.tabs.sendMessage(tabId, { type: 'inPopup', inPopup }, frames).catch(() => {});
+  await chrome.tabs.sendMessage(tabId, { type: 'inPopup', inPopup: Boolean(popup), pinned: popup?.pinned }, frames).catch(() => {});
 }
 
 // A tab that a popup opens in a normal window gives that window the focus, sometimes before its opener
@@ -89,7 +90,7 @@ async function onTabCreated(createdAt, { id, windowId, index, active, status, in
 
 async function closePopup(windowId) {
   if (!(windowId in await getPopups())) return;
-  await updatePopups(({ [windowId]: popup, ...others }) => (popup ? { ...others, [windowId]: { ...popup, closing: true } } : others));
+  await updatePopup(windowId, () => ({ closing: true }));
   await chrome.windows.remove(windowId);
 }
 
@@ -97,7 +98,7 @@ async function autoClose(popups) {
   const settings = await loadSettings();
   if (!settings.autoClose) return;
   for (const { id, state, tabs } of await chrome.windows.getAll({ populate: true })) {
-    if (popups[id]?.kind !== 'link' || state === 'minimized') continue;
+    if (popups[id]?.kind !== 'link' || popups[id].pinned || state === 'minimized') continue;
     if (settings.keepAudible && tabs.some((tab) => tab.audible)) continue;
     closePopup(id);
   }
@@ -175,12 +176,18 @@ chrome.storage.sync.onChanged.addListener(async ({ dim, dimAmount }) => {
 
 chrome.windows.onBoundsChanged.addListener(rememberSize);
 
-// Open popups by window id: { kind: 'link' or 'page', sourceWindowId, tabId, width, height, dimmedTabId },
+// Open popups by window id: { kind: 'link' or 'page', pinned, sourceWindowId, tabId, width, height, dimmedTabId },
 // with closing: true once Poplet closes it. The size is the one Poplet or the user gave it last, without
 // maximizing or snapping. dimmedTabId is the tab of the source page until the source window gets focus.
 // A popup that is not in here is foreign.
 function updatePopups(change) {
   return updateStored(chrome.storage.session, 'popups', {}, change);
+}
+
+// Changes one popup, if it is still open.
+function updatePopup(windowId, change) {
+  return updatePopups((popups) => (
+    windowId in popups ? { ...popups, [windowId]: { ...popups[windowId], ...change(popups[windowId]) } } : popups));
 }
 
 function forgetPopup(windowId) {
@@ -194,6 +201,11 @@ function updateFocusOrder(change) {
 
 async function toggle(tab) {
   if (!await promote(tab)) await openPage(tab);
+}
+
+async function togglePin({ id, windowId }) {
+  await updatePopup(windowId, ({ pinned }) => ({ pinned: !pinned }));
+  await tellIfInPopup(id);
 }
 
 // Turns a tab of a normal window into a page popup.
