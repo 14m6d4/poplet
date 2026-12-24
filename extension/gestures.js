@@ -211,6 +211,8 @@ chrome.runtime.onMessage.addListener((message) => {
   if (message.type !== 'doubleTap' || !hover || mouseUsedAt > message.since || !mayTrigger('doubleTap', hover)) return;
   // By position, because the page can have scrolled since the pointer moved.
   const path = pathInside([document], hover);
+  // The pointer is in that iframe, which knows better what is under it.
+  if (path[0].contentWindow) return;
   const url = targetUrl(path);
   const text = !url && isOnSelection(path[0], hover) && selectedText();
   if (url || text) openTarget({ url, text }, hover);
