@@ -53,7 +53,7 @@ Each requirement has an ID. Tickets, tests and commits refer to it.
 
 - A plain click on a link navigates inside the same popup, including links that ask for a new tab (`target="_blank"`, or a name that no frame of the page has). If the page keeps setting the target back during the click, the link opens a link popup. In a sandboxed iframe that may not navigate the top page, such a link does what the sandbox allows: with `allow-popups` it opens a link popup, without it nothing.
 - A trigger used inside a popup opens another popup. The first one stays open.
-- A foreground tab that the page opens by script (`window.open`) becomes another link popup instead of a tab in the normal window, which goes back to the tab it showed. Focus changes this causes do not trigger auto-close.
+- A foreground tab that the page opens by script (`window.open`) becomes another link popup instead of a tab in the normal window, which goes back to the tab it showed. Focus changes this causes do not trigger auto-close. If that tab turns out to be a download, an empty link popup can stay behind, because the browser closes such a tab only while it is still in the normal window.
 - Middle click, Ctrl+click and the browser's own "Open link in new tab" still open a tab in the normal window, unless that click is the configured trigger.
 
 **ENG-1 Engines.** An editable, ordered list of engines, each a name and a URL containing `%s`.
@@ -165,9 +165,10 @@ Checked in a visible Edge 159.0.4402.55 window with a temporary profile on 2026-
 - Exception: in one run the normal window already had focus when the page opened the tab, so no focus event for it followed.
 - Middle click and Ctrl+click in a popup open a background tab (`active: false`) and also bring the normal window to the front, 8 to 19 ms after `tabs.onCreated`. Ctrl+Shift+click opens a foreground tab and gives the same events as `window.open`, so it ends up as a popup too.
 - `openerTabId` is missing from the tab that `tabs.onCreated` delivers. `tabs.get` on the same tab right afterwards returns it, unless the opener has closed by then: a tab forgets its opener. The opener is then the popup whose tab was still there when the new tab was created and is gone now, unless Poplet was closing that popup. A popup that closed first is not the opener: its `tabs.onRemoved` comes before the `tabs.onCreated` of the new tab.
+- A tab that closes at once can be gone before the lookup when the service worker had to start first. Its opener is then unknown, and it can be from any open popup. With two tabs opened in one go, only the second is still active by then; the tab in each `tabs.onCreated` says `active: true`.
 - A focus change made on purpose comes alone, with no `tabs.onCreated` before it.
 
-So auto-close recognises the focus change that a popup's new tab causes by the event before it: when a tab is created whose opener is in a popup, the next focus on a normal window within one second is not the user going back, and closes nothing. That holds for background tabs too. Read the opener with `tabs.get`, and make the focus handler wait for that lookup, because the focus event can arrive before it finishes.
+So auto-close recognises the focus change that a popup's new tab causes by the event before it: when a tab is created whose opener is in a popup, the next focus on a normal window within one second is not the user going back, and closes nothing. That holds for background tabs too. Read the opener with `tabs.query`, which also shows which popups still have their tab, and make the focus handler wait for that lookup, because the focus event can arrive before it finishes.
 
 ## Testing
 

@@ -41,10 +41,8 @@ test('OPEN-4: a tab that a popup opens by script becomes a link popup, and the f
 function answerLookupsAfterClose(worker) {
   return worker.evaluate(() => {
     const closed = new Promise((resolve) => chrome.tabs.onRemoved.addListener(resolve));
-    for (const name of ['get', 'query']) {
-      const lookUp = chrome.tabs[name];
-      chrome.tabs[name] = async (...args) => { await closed; return lookUp(...args); };
-    }
+    const query = chrome.tabs.query;
+    chrome.tabs.query = async (...args) => { await closed; return query(...args); };
   });
 }
 
@@ -70,6 +68,28 @@ test('OPEN-4: a tab becomes a link popup when its opener is gone before it can b
   }, [id, normalId, `${site}/two`]);
   await expect.poll(() => popups(worker)).toMatchObject([{ url: `${site}/two` }]);
   await expect.poll(() => tabsOf(worker, normalId)).toEqual([{ url: `${site}/source`, active: true }]);
+});
+
+test('OPEN-4, CLOSE-1: a tab that closes at once does not make its popup close, with the service worker stopped', async ({ page, site, worker, stopWorker }) => {
+  const { popup, id } = await openLinkPopup(page, worker, `${site}/one`);
+  await stopWorker();
+  await popup.evaluate(() => { const child = window.open('/two'); setTimeout(() => child.close(), 0); });
+  await focusWindow(worker, normalId);
+  await page.waitForTimeout(300);
+  expect(await popups(worker)).toMatchObject([{ id }]);
+
+  await focusWindow(worker, normalId);
+  await expect.poll(() => popups(worker)).toEqual([]);
+});
+
+test('OPEN-4: two tabs opened in one go both become link popups, with the service worker stopped', async ({ page, site, worker, options, stopWorker }) => {
+  await page.bringToFront();
+  const { popup } = await openLinkPopup(page, worker, `${site}/one`);
+  await stopWorker();
+  await popup.evaluate(() => { window.open('/two'); window.open('/three'); });
+  await expect.poll(async () => (await popups(options)).map(({ url }) => url).sort()).toEqual([`${site}/one`, `${site}/three`, `${site}/two`]);
+  await expect.poll(() => popupIds(options)).toHaveLength(3);
+  expect(await tabsOf(options, normalId)).toMatchObject([{ active: true }, { active: false }]);
 });
 
 test('OPEN-4: a tab the user opens while a popup is closing stays a tab', async ({ page, site, worker }) => {
