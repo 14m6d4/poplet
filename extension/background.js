@@ -20,7 +20,9 @@ chrome.windows.onFocusChanged.addListener((windowId) => {
 
 chrome.tabs.onCreated.addListener((tab) => {
   const createdAt = Date.now();
-  inOrder(() => onTabCreated(tab, createdAt));
+  // Not in the queue: a popup that closes itself right after opening the tab is soon off the record.
+  const popups = getPopups();
+  inOrder(async () => onTabCreated(tab, createdAt, await popups));
 });
 
 chrome.tabs.onAttached.addListener((tabId) => tellIfInPopup(tabId));
@@ -55,11 +57,12 @@ async function onFocus(windowId, focusedAt) {
 
 // OPEN-4: a tab opened from a popup. In the background or in a
 // new window it stays where it is, in front of a window that was there it becomes a popup.
-async function onTabCreated({ id, windowId, active }, createdAt) {
-  // The tab in the event has no openerTabId.
-  const { openerTabId } = await chrome.tabs.get(id);
-  const opener = openerTabId && await chrome.tabs.get(openerTabId);
-  if (!opener || !((await getPopups())[opener.windowId])) return;
+async function onTabCreated({ id, windowId, active, incognito, openerTabId }, createdAt, popupsBefore) {
+  // Edge leaves openerTabId out of the event.
+  openerTabId ??= (await chrome.tabs.get(id)).openerTabId;
+  const popups = Object.entries({ ...popupsBefore, ...await getPopups() });
+  const [openerId] = popups.find(([, { tabId }]) => tabId === openerTabId) ?? [];
+  if (!openerId) return;
   if ((await chrome.windows.get(windowId)).type !== 'normal') return;
   await updateStored(chrome.storage.session, 'popupTabCreatedAt', 0, () => createdAt);
   if (!active) return;
@@ -67,12 +70,12 @@ async function onTabCreated({ id, windowId, active }, createdAt) {
   // is no normal window to put the tab in.
   const tabs = await chrome.tabs.query({ windowId });
   const normalWindows = await chrome.windows.getAll({ windowTypes: ['normal'] });
-  if (tabs.length === 1 && normalWindows.some((other) => other.id !== windowId && other.incognito === opener.incognito)) return;
+  if (tabs.length === 1 && normalWindows.some((other) => other.id !== windowId && other.incognito === incognito)) return;
   // Left alone, the browser would pick a neighbour of the tab that leaves, not the tab the user was on.
   const { activeTabIds } = await chrome.storage.session.get({ activeTabIds: [] });
   const previous = tabs.find((tab) => activeTabIds.includes(tab.id));
   if (previous) await chrome.tabs.update(previous.id, { active: true });
-  await openPopup({ tabId: id }, 'link', opener);
+  await openPopup({ tabId: id }, 'link', { windowId: Number(openerId), incognito });
 }
 
 async function closePopup(windowId) {
@@ -93,7 +96,7 @@ async function getPopups() {
   return (await chrome.storage.session.get({ popups: {} })).popups;
 }
 
-// Open popups by window id: { kind: 'link', sourceWindowId }. A popup that is not in here is foreign.
+// Open popups by window id: { kind: 'link', sourceWindowId, tabId }. A popup that is not in here is foreign.
 function updatePopups(change) {
   return updateStored(chrome.storage.session, 'popups', {}, change);
 }
@@ -101,7 +104,8 @@ function updatePopups(change) {
 // Opens a popup that shows { url }, or takes over the live tab { tabId }.
 async function openPopup(content, kind, sourceTab) {
   const [source, displays] = await Promise.all([
-    chrome.windows.get(sourceTab.windowId),
+    // The source can be a popup that has closed itself.
+    chrome.windows.get(sourceTab.windowId).catch(() => chrome.windows.getLastFocused()),
     chrome.system.display.getInfo(),
   ]);
   const popup = await chrome.windows.create({
@@ -110,6 +114,6 @@ async function openPopup(content, kind, sourceTab) {
     incognito: sourceTab.incognito,
     ...centreIn(displayOf(displays, source).workArea, DEFAULT_SIZE),
   });
-  await updatePopups((popups) => ({ ...popups, [popup.id]: { kind, sourceWindowId: source.id } }));
+  await updatePopups((popups) => ({ ...popups, [popup.id]: { kind, sourceWindowId: source.id, tabId: popup.tabs[0].id } }));
   await tellIfInPopup(popup.tabs[0].id);
 }

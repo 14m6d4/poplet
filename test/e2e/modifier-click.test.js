@@ -132,7 +132,7 @@ test('the record of open popups survives a stop of the service worker', async ({
   const recorded = () => worker.evaluate(async () => (await chrome.storage.session.get('popups')).popups);
   const source = (await windows(worker))[0].id;
   await page.click('#link', shift);
-  await expect.poll(async () => Object.values(await recorded() ?? {})).toEqual([{ kind: 'link', sourceWindowId: source }]);
+  await expect.poll(async () => Object.values(await recorded() ?? {})).toMatchObject([{ kind: 'link', sourceWindowId: source }]);
   await stopWorker();
   await page.click('#link', shift);
   await expect.poll(async () => Object.values(await recorded())).toHaveLength(2);
