@@ -71,10 +71,19 @@ async function onFocus(windowId, focusedAt) {
       const tabs = await chrome.tabs.query({ active: true, windowType: 'normal' });
       return updateStored(chrome.storage.session, 'activeTabIds', [], () => tabs.map((tab) => tab.id));
     }
-    const { popupTabCreatedAt } = await chrome.storage.session.get({ popupTabCreatedAt: 0 });
-    await updateStored(chrome.storage.session, 'popupTabCreatedAt', 0, () => 0);
-    if (focusedAt - popupTabCreatedAt > 1000) await autoClose(popups);
+    const { popupTab } = await chrome.storage.session.get({ popupTab: { createdAt: 0 } });
+    await updateStored(chrome.storage.session, 'popupTab', undefined, () => ({ createdAt: 0 }));
+    if (focusedAt - popupTab.createdAt > 1000) return autoClose(popups);
+    // The user is still in the popup. With the focus left here, going back would give no event to close it on.
+    if (popupTab.leavesFocus) await focusLastPopup();
   });
+}
+
+async function focusLastPopup() {
+  const popups = await getPopups();
+  const { focusOrder = [] } = await chrome.storage.session.get('focusOrder');
+  const id = focusOrder.find((windowId) => windowId in popups);
+  if (id) await chrome.windows.update(id, { focused: true }).catch(() => {}); // closed by now
 }
 
 // OPEN-4: a tab opened from a popup. One in the background, or that the user opened in a new window, stays where
@@ -92,17 +101,20 @@ async function onTabCreated(createdAt, { id, windowId, index, active, status, in
     : Object.entries(popupsBefore).find(([popupId, { closing }]) => !closing && !(tab && hasTab(popupId)))) ?? [];
   if (!openerId) return;
   if ((await chrome.windows.get(windowId)).type !== 'normal') return;
-  await updateStored(chrome.storage.session, 'popupTabCreatedAt', 0, () => createdAt);
-  if (!tab || !active) return;
   // The first tab of a new window. One that the user opens is already loading when it is created, one that a
   // script opens is still empty.
-  if (index === 0 && status === 'loading') return;
+  const isUsersWindow = active && index === 0 && status === 'loading';
+  const record = (leavesFocus) => updateStored(chrome.storage.session, 'popupTab', undefined, () => ({ createdAt, leavesFocus }));
+  // Until the popup is open, because the tab can close before that.
+  await record(!isUsersWindow);
+  if (!tab || !active || isUsersWindow) return;
   // Left alone, the browser would pick a neighbour of the tab that leaves, not the tab the user was on.
   const { activeTabIds } = await chrome.storage.session.get({ activeTabIds: [] });
   const tabs = await chrome.tabs.query({ windowId });
   const previous = tabs.find((tab) => activeTabIds.includes(tab.id));
   if (previous) await chrome.tabs.update(previous.id, { active: true });
   await openPopup({ tabId: id }, 'link', { id: opener.tabId, windowId: Number(openerId), incognito });
+  await record(false);
 }
 
 async function closePopup(windowId) {
