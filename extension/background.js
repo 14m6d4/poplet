@@ -11,6 +11,7 @@ chrome.runtime.onMessage.addListener((message, sender) => {
 
 chrome.windows.onRemoved.addListener((windowId) => {
   updatePopups(({ [windowId]: closed, ...others }) => others);
+  updateFocusOrder((ids) => ids.filter((id) => id !== windowId));
 });
 
 chrome.windows.onBoundsChanged.addListener(async ({ id, state }) => {
@@ -39,7 +40,9 @@ chrome.runtime.onInstalled.addListener(async () => {
 });
 chrome.runtime.onStartup.addListener(() => updateMenu());
 chrome.windows.onFocusChanged.addListener((windowId) => {
-  if (windowId !== chrome.windows.WINDOW_ID_NONE) updateMenu(windowId);
+  if (windowId === chrome.windows.WINDOW_ID_NONE) return;
+  updateMenu(windowId);
+  updateFocusOrder((ids) => [windowId, ...ids.filter((id) => id !== windowId)]);
 });
 // A new popup gets the focus before its record is written.
 chrome.storage.session.onChanged.addListener(({ popups }) => {
@@ -63,6 +66,11 @@ async function loadSettings() {
 // Open popups by window id: { kind: 'link' or 'page', sourceWindowId }. A popup that is not in here is foreign.
 function updatePopups(change) {
   return updateStored(chrome.storage.session, 'popups', {}, change);
+}
+
+// Window ids, the last focused first. Windows not focused since the extension started are missing.
+function updateFocusOrder(change) {
+  return updateStored(chrome.storage.session, 'focusOrder', [], change);
 }
 
 async function toggle(tab) {
@@ -103,10 +111,10 @@ async function homeOf({ sourceWindowId }, incognito) {
   const open = (await chrome.windows.getAll(normal))
     .filter((window) => window.incognito === incognito).map(({ id }) => id);
   if (open.includes(sourceWindowId)) return sourceWindowId;
+  // The browser names only one window, and that one can be on the other side of incognito.
+  const { focusOrder = [] } = await chrome.storage.session.get('focusOrder');
   const last = await chrome.windows.getLastFocused(normal).catch(() => undefined); // rejects when there is none
-  // shortcut: when the last focused window is on the other side of incognito, the newest one on this
-  // side stands in, because the browser tells no more about the order; track focus if that matters.
-  return open.includes(last?.id) ? last.id : open.at(-1);
+  return [...focusOrder, last?.id].find((id) => open.includes(id)) ?? open.at(-1);
 }
 
 // Opens a popup that shows { url }, or takes over the live tab { tabId }.
