@@ -418,6 +418,24 @@ test('OPEN-4, POS-2, ACT-4: a popup that a page opens by script has the size sav
   await expect(cover).toHaveCount(0);
 });
 
+test('OPEN-4, POS-2: a popup that a page opens by script has the size saved for its site when the address comes late', async ({ page, site, worker }) => {
+  await worker.evaluate(() => chrome.storage.local.set({ siteSizes: { '127.0.0.1': { width: 700, height: 500 } } }));
+  const { popup, id } = await openLinkPopup(page, worker, `${site}/one`);
+  // A new tab has no address for up to some 30 ms. Hold it back longer, so that the lookup always comes first.
+  await worker.evaluate(() => {
+    const get = chrome.tabs.get.bind(chrome.tabs);
+    let hiddenUntil;
+    chrome.tabs.get = async (tabId) => {
+      hiddenUntil ??= Date.now() + 40;
+      const tab = await get(tabId);
+      return Date.now() < hiddenUntil ? { ...tab, url: '', pendingUrl: undefined } : tab;
+    };
+  });
+  await popup.evaluate((url) => { window.open(url); }, `${site.replace('localhost', '127.0.0.1')}/two`);
+  await expect.poll(() => popupIds(worker)).toHaveLength(2);
+  expect((await popups(worker)).find((window) => window.id !== id)).toMatchObject({ width: 700, height: 500 });
+});
+
 test('OPEN-4: links navigate a popup that was made from a tab', async ({ context, page, site, worker }) => {
   const { popup } = await openLinkPopup(page, worker, `${site}/one`);
   const opened = context.waitForEvent('page');

@@ -247,8 +247,7 @@ async function openPopup(content, kind, sourceTab, pointer) {
   ]);
   const { workArea } = displayOf(displays, pointer ? { left: pointer.x, top: pointer.y, width: 0, height: 0 } : source);
   const { siteSizes = {} } = settings.rememberSize === 'site' ? await chrome.storage.local.get('siteSizes') : {};
-  const { url, pendingUrl } = content.tabId ? await chrome.tabs.get(content.tabId) : content;
-  const size = siteSizes[hostnameOf(url || pendingUrl)]
+  const size = siteSizes[hostnameOf(content.url ?? await addressOf(content.tabId))]
     ?? { width: settings.defaultWidth, height: settings.defaultHeight };
   const popup = await chrome.windows.create({
     ...content,
@@ -265,6 +264,16 @@ async function openPopup(content, kind, sourceTab, pointer) {
     },
   }));
   await tellIfInPopup(popup.tabs[0].id);
+}
+
+// A tab that a page has just opened by script has no address for its first milliseconds, and never gets
+// one when the script gave none.
+async function addressOf(tabId) {
+  for (let tries = 0; tries < 10; tries++) {
+    const { url, pendingUrl } = await chrome.tabs.get(tabId);
+    if (url || pendingUrl) return url || pendingUrl;
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
 }
 
 async function setDimming(tabId, isDimmed) {
