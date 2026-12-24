@@ -1,0 +1,78 @@
+:root {
+  color-scheme: light dark;
+}
+
+/* Not on :root: the browser makes the text of the body smaller on the pages of extensions. */
+body {
+  font: 1rem/1.5 system-ui, sans-serif;
+}
+
+input,
+select,
+button {
+  font: inherit;
+}
+
+/* The browser's own grey is too dark on a dark field. */
+::placeholder {
+  color: light-dark(#757575, #bdbdbd);
+}
+
+main {
+  max-width: 40rem;
+  margin: 2rem auto;
+  padding: 0 1rem;
+}
+
+h2 {
+  margin-top: 3rem;
+  border-bottom: 1px solid;
+}
+
+h3 {
+  margin: 2rem 0 0;
+}
+
+label {
+  display: block;
+  margin: 0.75rem 0;
+}
+
+/* These two are parts of the page like the other sections. */
+fieldset[name] {
+  margin: 0;
+  border: 0;
+  padding: 0;
+}
+
+fieldset[name] > legend {
+  padding: 0;
+}
+
+/* The legends say the numbers. */
+#engines {
+  padding: 0;
+  list-style: none;
+}
+
+#engines li {
+  margin: 0.75rem 0;
+}
+
+#engines input {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+}
+
+.hotkey {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0.75rem 0;
+}
+
+.hotkey label {
+  margin: 0;
+}
