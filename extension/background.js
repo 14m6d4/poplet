@@ -69,14 +69,24 @@ async function onFocus(windowId, focusedAt) {
   await inOrder(async () => {
     if ((await chrome.windows.get(windowId)).type !== 'normal') {
       const tabs = await chrome.tabs.query({ active: true, windowType: 'normal' });
+      await endDimming(windowId, popups);
       return updateStored(chrome.storage.session, 'activeTabIds', [], () => tabs.map((tab) => tab.id));
     }
     const { popupTab } = await chrome.storage.session.get({ popupTab: { createdAt: 0 } });
     await updateStored(chrome.storage.session, 'popupTab', undefined, () => ({ createdAt: 0 }));
-    if (focusedAt - popupTab.createdAt > 1000) return autoClose(popups);
+    if (focusedAt - popupTab.createdAt > 1000) {
+      await endDimming(windowId, popups);
+      return autoClose(popups);
+    }
     // The user is still in the popup. With the focus left here, going back would give no event to close it on.
     if (popupTab.leavesFocus) await focusLastPopup();
   });
+}
+
+// ACT-4: the user is back in the source window of these popups. One that opened since then dims its page.
+function endDimming(windowId, popupsThen) {
+  return updatePopups((popups) => Object.fromEntries(Object.entries(popups).map(
+    ([id, popup]) => [id, id in popupsThen && popup.sourceWindowId === windowId ? { ...popup, dimmedTabId: undefined } : popup])));
 }
 
 async function focusLastPopup() {
@@ -194,8 +204,6 @@ chrome.storage.sync.onChanged.addListener(({ contextMenu, engines }) => {
 chrome.windows.onFocusChanged.addListener((windowId) => {
   if (windowId === chrome.windows.WINDOW_ID_NONE) return;
   updateMenu(windowId);
-  updatePopups((popups) => Object.fromEntries(Object.entries(popups).map(
-    ([id, popup]) => [id, popup.sourceWindowId === windowId ? { ...popup, dimmedTabId: undefined } : popup])));
   updateFocusOrder((ids) => [windowId, ...ids.filter((id) => id !== windowId)]);
 });
 // A new popup gets the focus before its record is written.
