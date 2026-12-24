@@ -5,6 +5,9 @@ const isOneOf = (...values) => (value) => values.includes(value);
 const SETTINGS = {
   modifierClick: { fallback: true, isValid: isBoolean },
   modifier: { fallback: 'shift', isValid: isOneOf('shift', 'ctrl', 'alt') },
+  autoClose: { fallback: true, isValid: isBoolean },
+  keepAudible: { fallback: true, isValid: isBoolean },
+  closeOnEsc: { fallback: true, isValid: isBoolean },
 };
 
 function readSettings(stored) {

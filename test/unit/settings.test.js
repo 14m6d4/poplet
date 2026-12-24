@@ -6,6 +6,9 @@ test('SET-1: an empty store gives the documented defaults', () => {
   const settings = readSettings({});
   assert.equal(settings.modifierClick, true);
   assert.equal(settings.modifier, 'shift');
+  assert.equal(settings.autoClose, true);
+  assert.equal(settings.keepAudible, true);
+  assert.equal(settings.closeOnEsc, true);
 });
 
 test('SET-1: stored values win over the defaults', () => {
