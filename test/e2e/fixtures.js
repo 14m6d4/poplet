@@ -35,7 +35,7 @@ const test = base.extend({
       const { pathname } = new URL(request.url, 'http://localhost');
       const file = path.join(pagesPath, path.basename(pathname));
       const exists = pathname !== '/' && fs.existsSync(file);
-      response.setHeader('content-type', pathname.endsWith('.svg') ? 'image/svg+xml' : 'text/html');
+      response.setHeader('content-type', { '.svg': 'image/svg+xml', '.pdf': 'application/pdf' }[path.extname(pathname)] ?? 'text/html');
       if (pathname === '/slow-title') {
         response.write('<!doctype html><meta charset="utf-8"><script>window.early = 1</script>');
         return setTimeout(() => response.end('<title>Slow</title><h1>Slow</h1>'), 500);
@@ -181,6 +181,14 @@ function focusWindow(worker, id) {
   }, [id, !headed]);
 }
 
+// Clicks an item of the context menu, which no test can do by hand.
+function clickMenu(worker, menuItemId, windowId) {
+  return worker.evaluate(async ([item, id]) => {
+    const [tab] = await chrome.tabs.query({ windowId: id, active: true });
+    chrome.contextMenus.onClicked.dispatch({ menuItemId: item }, tab);
+  }, [menuItemId, windowId]);
+}
+
 // Opens a link popup with a Shift+click in the page, waits until it is on record, and gives its
 // Playwright page and its window id.
 async function openLinkPopup(page, worker, url) {
@@ -233,4 +241,4 @@ async function ready(page) {
   await session.detach();
 }
 
-module.exports = { test, expect, windows, popups, focusWindow, ready, openLinkPopup, popupIds, addFrame };
+module.exports = { test, expect, windows, popups, focusWindow, clickMenu, ready, openLinkPopup, popupIds, addFrame };

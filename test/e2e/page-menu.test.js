@@ -1,4 +1,4 @@
-const { test, expect, popups, windows, focusWindow, openLinkPopup } = require('./fixtures.js');
+const { test, expect, popups, windows, focusWindow, clickMenu, openLinkPopup } = require('./fixtures.js');
 
 test.beforeEach(async ({ page, site, worker }) => {
   await page.goto(`${site}/form.html`);
@@ -19,14 +19,6 @@ async function watchMenu(worker) {
   });
 }
 const menu = (worker) => worker.evaluate(() => shown);
-
-// Clicks an item of the context menu, which no test can do by hand.
-function clickMenu(worker, menuItemId, windowId) {
-  return worker.evaluate(async ([item, id]) => {
-    const [tab] = await chrome.tabs.query({ windowId: id, active: true });
-    chrome.contextMenus.onClicked.dispatch({ menuItemId: item }, tab);
-  }, [menuItemId, windowId]);
-}
 
 test('OPEN-3, ACT-1: the context menu turns a page into a popup and back', async ({ context, page, site, worker }) => {
   await context.newPage(); // keeps the source window open
