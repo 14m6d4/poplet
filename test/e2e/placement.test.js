@@ -80,12 +80,33 @@ test('POS-2, SET-1: the options page changes the default size', async ({ page, o
   await expect.poll(() => popups(worker)).toMatchObject([{ top: 0, width: 640, height: 1080 }]);
 });
 
+test('POS-2, SET-1: holding an arrow key stores the size it ends at, and the next change is stored too', async ({ options }) => {
+  // The browser refuses more than 120 writes of synced settings in a minute.
+  const width = options.getByLabel('Default width');
+  await expect(width).toHaveValue('900');
+  await width.focus();
+  for (let step = 0; step < 300; step++) await options.keyboard.down('ArrowUp');
+  await options.keyboard.up('ArrowUp');
+  await options.getByLabel('Dim the source page').uncheck();
+  await stored(options, { defaultWidth: 1200, dim: false });
+  await expect(width).toHaveValue('1200');
+});
+
+test('POS-2, SET-1: a size changed just before the options page closes is stored', async ({ options, worker }) => {
+  const width = options.getByLabel('Default width');
+  await expect(width).toHaveValue('900');
+  await width.press('ArrowUp');
+  await options.close();
+  await stored(worker, { defaultWidth: 901 });
+});
+
 test('POS-2, SET-1: the options page does not store a size that is not valid', async ({ options }) => {
   const width = options.getByLabel('Default width');
   for (const value of ['', '12', '640.5']) {
     await width.fill(value);
     await width.blur();
     expect(await width.evaluate((input) => input.validity.valid), value).toBe(false);
+    await options.waitForTimeout(1000);
     expect(await options.evaluate(() => chrome.storage.sync.get()), value).toEqual({});
   }
 });
