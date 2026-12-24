@@ -5,6 +5,7 @@
   <title>Poplet options</title>
   <link rel="stylesheet" href="options.css">
   <script src="lib/settings.js" defer></script>
+  <script src="lib/state.js" defer></script>
   <script src="options.js" defer></script>
 </head>
 <body>
@@ -39,6 +40,14 @@
             <option value="bottom-right">Bottom right corner</option>
           </select>
         </label>
+        <label>Remember size
+          <select name="rememberSize">
+            <option value="site">Per site</option>
+            <option value="one">One size</option>
+            <option value="off">Off</option>
+          </select>
+        </label>
+        <button type="button" id="clear-sizes">Clear remembered sizes</button> <output id="sizes-cleared"></output>
         <label>Default width <input type="number" name="defaultWidth" min="200" required></label>
         <label>Default height <input type="number" name="defaultHeight" min="200" required></label>
       </section>

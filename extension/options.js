@@ -15,6 +15,11 @@ form.addEventListener('change', ({ target }) => {
   chrome.storage.sync.set({ [target.name]: value });
 });
 
+document.getElementById('clear-sizes').addEventListener('click', async () => {
+  await updateStored(chrome.storage.local, 'siteSizes', {}, () => ({}));
+  document.getElementById('sizes-cleared').textContent = 'Remembered sizes cleared.';
+});
+
 form.addEventListener('submit', (event) => event.preventDefault());
 
 chrome.storage.onChanged.addListener((changes, area) => {

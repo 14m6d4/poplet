@@ -99,6 +99,45 @@ const test = base.extend({
     await options.goto(new URL('options.html', worker.url()).href);
     await use(options);
   },
+
+  // Allows Poplet in incognito, opens links.html there and Shift+clicks its link. The worker of the
+  // test is gone after that: use the options page in its place.
+  clickInIncognito: async ({ context, page, options, worker, site }, use) => {
+    await use(async () => {
+      // Allowing incognito restarts the extension, so call chrome.* from its options page afterwards.
+      // Without developer mode the restart would leave an unpacked extension disabled.
+      const optionsUrl = options.url();
+      await options.goto('chrome://extensions');
+      await options.evaluate(async (extensionId) => {
+        await chrome.developerPrivate.updateProfileConfiguration({ inDeveloperMode: true });
+        await chrome.developerPrivate.updateExtensionConfiguration({ extensionId, incognitoAccess: true });
+      }, new URL(worker.url()).host);
+      await page.goto('about:blank');
+      await expect(async () => { await options.goto(optionsUrl); }).toPass();
+      await options.evaluate((url) => chrome.windows.create({ incognito: true, url }), `${site}/links.html`);
+
+      // Playwright does not attach to incognito windows, so click through the protocol.
+      const browser = await context.browser().newBrowserCDPSession();
+      const find = async () => (await browser.send('Target.getTargets')).targetInfos.find((target) => target.title === 'Links');
+      await expect.poll(async () => Boolean(await find())).toBe(true);
+      const { sessionId } = await browser.send('Target.attachToTarget', { targetId: (await find()).targetId, flatten: false });
+      let next = 0;
+      const send = (method, params) => new Promise((resolve) => {
+        const message = { id: ++next, method, params };
+        browser.on('Target.receivedMessageFromTarget', function listener(event) {
+          const reply = JSON.parse(event.message);
+          if (event.sessionId !== sessionId || reply.id !== message.id) return;
+          browser.off('Target.receivedMessageFromTarget', listener);
+          resolve(reply.result);
+        });
+        browser.send('Target.sendMessageToTarget', { sessionId, message: JSON.stringify(message) });
+      });
+      const { result } = await send('Runtime.evaluate', { returnByValue: true, expression: '(({ x, y, width, height }) => ({ x: x + width / 2, y: y + height / 2 }))(document.getElementById("link").getBoundingClientRect())' });
+      for (const type of ['mousePressed', 'mouseReleased']) {
+        await send('Input.dispatchMouseEvent', { type, ...result.value, button: 'left', clickCount: 1, modifiers: 8 });
+      }
+    });
+  },
 });
 
 // Every browser window with the URL it shows. Any page of the extension can stand in for the worker.
