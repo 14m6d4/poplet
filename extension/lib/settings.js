@@ -24,6 +24,9 @@ const SETTINGS = {
   defaultHeight: { fallback: 900, isValid: isIntegerFrom(MIN_SIZE) },
   dim: { fallback: true, isValid: isBoolean },
   dimAmount: { fallback: 20, isValid: isIntegerFrom(0, 100) },
+  autoClose: { fallback: true, isValid: isBoolean },
+  keepAudible: { fallback: true, isValid: isBoolean },
+  closeOnEsc: { fallback: true, isValid: isBoolean },
 };
 
 function readSettings(stored) {

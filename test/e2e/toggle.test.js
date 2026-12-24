@@ -1,6 +1,8 @@
 const { test, expect, windows, popups, focusWindow, ready } = require('./fixtures.js');
 
 test.beforeEach(async ({ page, site, worker }) => {
+  // Some tests focus a normal window while a link popup is open.
+  await worker.evaluate(() => chrome.storage.sync.set({ autoClose: false }));
   await page.goto(`${site}/form.html`);
 });
 

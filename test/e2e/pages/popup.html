@@ -1,0 +1,18 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Popup</title>
+<base target="_blank">
+<p><a id="plain" href="/target" target="_self">Plain</a></p>
+<p><a id="blank" href="/target" target="_blank" rel="noopener">Blank</a></p>
+<p><a id="base" href="/target">Blank through base</a></p>
+<p><a id="new" href="/target" target="_new">New</a></p>
+<p><a id="named" href="/target" target="help">Named</a></p>
+<p><a id="empty" href="/target" target="">Blank through base, empty target</a></p>
+<p><a id="scripted" href="/target" target="_self" onclick="this.target = '_blank'">Blank by script</a></p>
+<p><a id="stopped" href="/target" target="_blank" onclick="event.stopPropagation()">Blank, stops the event</a></p>
+<p><a id="handled" href="/target" target="_blank" onclick="event.preventDefault(); document.title = 'handled'">Blank, handled by the page</a></p>
+<p><svg width="80" height="30"><a href="/target" target="_blank"><text id="svg" y="20">SVG</text></a></svg></p>
+<p id="shadow"></p>
+<script>
+  document.getElementById('shadow').attachShadow({ mode: 'closed' }).innerHTML = '<a href="/target" target="_blank">Shadow</a>';
+</script>

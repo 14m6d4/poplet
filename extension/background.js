@@ -5,12 +5,107 @@ importScripts('lib/url.js', 'lib/settings.js', 'lib/state.js', 'lib/placement.js
 chrome.runtime.onMessage.addListener((message, sender) => {
   if (message.type === 'open' && isWebUrl(message.url)) openPopup({ url: message.url }, 'link', sender.tab, message.pointer);
   if (message.type === 'hotkeyToggle') toggle(sender.tab);
+  if (message.type === 'inPopup?') tellIfInPopup(sender.tab.id, { documentId: sender.documentId });
+  if (message.type === 'closePopup') closePopup(sender.tab.windowId);
 });
 
+// The tab of a popup goes before its window does.
+chrome.tabs.onRemoved.addListener((tabId, { windowId }) => forgetPopup(windowId));
 chrome.windows.onRemoved.addListener((windowId) => {
-  updatePopups(({ [windowId]: closed, ...others }) => others);
+  forgetPopup(windowId);
   updateFocusOrder((ids) => ids.filter((id) => id !== windowId));
 });
+
+chrome.windows.onFocusChanged.addListener((windowId) => {
+  if (windowId !== chrome.windows.WINDOW_ID_NONE) onFocus(windowId, Date.now());
+});
+
+chrome.tabs.onCreated.addListener((tab) => {
+  const createdAt = Date.now();
+  // Not in the queue: a popup that closes itself right after opening the tab is soon off the record.
+  // Under the lock of the record, so that a popup whose tab went before this one came is already off it.
+  const popupsNow = navigator.locks.request('popups', getPopups);
+  const lookups = Promise.all([popupsNow, chrome.tabs.query({})]);
+  inOrder(async () => onTabCreated(createdAt, tab, ...await lookups));
+});
+
+chrome.tabs.onAttached.addListener((tabId) => tellIfInPopup(tabId));
+
+// Tells the frames of a tab whether they are in one of Poplet's popups.
+async function tellIfInPopup(tabId, frames = {}) {
+  const { windowId } = await chrome.tabs.get(tabId);
+  const inPopup = windowId in await getPopups();
+  // Without a page that listens, there is nobody to tell: a page that is still loading asks by itself.
+  await chrome.tabs.sendMessage(tabId, { type: 'inPopup', inPopup }, frames).catch(() => {});
+}
+
+// A tab that a popup opens in a normal window gives that window the focus, sometimes before its opener
+// has been looked up. One lock for both events makes the focus wait for the tab.
+function inOrder(task) {
+  return navigator.locks.request('tabs and focus', task);
+}
+
+async function onFocus(windowId, focusedAt) {
+  // First of all, so that a popup which is still opening is not among them.
+  const popups = await getPopups();
+  await inOrder(async () => {
+    if ((await chrome.windows.get(windowId)).type !== 'normal') {
+      const tabs = await chrome.tabs.query({ active: true, windowType: 'normal' });
+      return updateStored(chrome.storage.session, 'activeTabIds', [], () => tabs.map((tab) => tab.id));
+    }
+    const { popupTabCreatedAt } = await chrome.storage.session.get({ popupTabCreatedAt: 0 });
+    await updateStored(chrome.storage.session, 'popupTabCreatedAt', 0, () => 0);
+    if (focusedAt - popupTabCreatedAt > 1000) await autoClose(popups);
+  });
+}
+
+// OPEN-4: a tab opened from a popup. One in the background, or that the user opened in a new window, stays where
+// it is. Any other becomes a popup.
+// `active` and `index` come from the event, because a next tab can be there by now. The opener comes from the open
+// tabs, because Edge leaves it out of the event.
+async function onTabCreated(createdAt, { id, windowId, index, active, status, incognito }, popupsBefore, openTabs) {
+  const tab = openTabs.find((openTab) => openTab.id === id);
+  const hasTab = (popupId) => openTabs.some((openTab) => openTab.windowId === Number(popupId));
+  // A tab forgets its opener when that one closes. Then it was the popup that was on record when the tab came,
+  // has no tab now, and was not being closed by Poplet: that is the user going back. A tab that is gone itself
+  // can be from any popup.
+  const [openerId, opener] = (tab?.openerTabId
+    ? Object.entries({ ...popupsBefore, ...await getPopups() }).find(([, { tabId }]) => tabId === tab.openerTabId)
+    : Object.entries(popupsBefore).find(([popupId, { closing }]) => !closing && !(tab && hasTab(popupId)))) ?? [];
+  if (!openerId) return;
+  if ((await chrome.windows.get(windowId)).type !== 'normal') return;
+  await updateStored(chrome.storage.session, 'popupTabCreatedAt', 0, () => createdAt);
+  if (!tab || !active) return;
+  // The first tab of a new window. One that the user opens is already loading when it is created, one that a
+  // script opens is still empty.
+  if (index === 0 && status === 'loading') return;
+  // Left alone, the browser would pick a neighbour of the tab that leaves, not the tab the user was on.
+  const { activeTabIds } = await chrome.storage.session.get({ activeTabIds: [] });
+  const tabs = await chrome.tabs.query({ windowId });
+  const previous = tabs.find((tab) => activeTabIds.includes(tab.id));
+  if (previous) await chrome.tabs.update(previous.id, { active: true });
+  await openPopup({ tabId: id }, 'link', { id: opener.tabId, windowId: Number(openerId), incognito });
+}
+
+async function closePopup(windowId) {
+  if (!(windowId in await getPopups())) return;
+  await updatePopups(({ [windowId]: popup, ...others }) => (popup ? { ...others, [windowId]: { ...popup, closing: true } } : others));
+  await chrome.windows.remove(windowId);
+}
+
+async function autoClose(popups) {
+  const settings = await loadSettings();
+  if (!settings.autoClose) return;
+  for (const { id, state, tabs } of await chrome.windows.getAll({ populate: true })) {
+    if (popups[id]?.kind !== 'link' || state === 'minimized') continue;
+    if (settings.keepAudible && tabs.some((tab) => tab.audible)) continue;
+    closePopup(id);
+  }
+}
+
+async function getPopups() {
+  return (await chrome.storage.session.get({ popups: {} })).popups;
+}
 
 chrome.windows.onBoundsChanged.addListener(async ({ id }) => {
   if ((await settledWindow(id))?.state !== 'maximized' || !(await loadSettings()).promoteOnMaximize) return;
@@ -53,7 +148,7 @@ chrome.storage.session.onChanged.addListener(({ popups }) => {
 function updateMenu(windowId) {
   return navigator.locks.request('menu', async () => {
     const { id, type } = await (windowId ? chrome.windows.get(windowId) : chrome.windows.getLastFocused());
-    const { popups = {} } = await chrome.storage.session.get('popups');
+    const popups = await getPopups();
     await chrome.contextMenus.update('openPage', { visible: type === 'normal' });
     await chrome.contextMenus.update('promote', { visible: id in popups });
   });
@@ -75,17 +170,21 @@ chrome.storage.session.onChanged.addListener(({ popups }) => {
 
 chrome.storage.sync.onChanged.addListener(async ({ dim, dimAmount }) => {
   if (!dim && !dimAmount) return;
-  const { popups = {} } = await chrome.storage.session.get('popups');
-  for (const { dimmedTabId } of Object.values(popups)) if (dimmedTabId) setDimming(dimmedTabId, true);
+  for (const { dimmedTabId } of Object.values(await getPopups())) if (dimmedTabId) setDimming(dimmedTabId, true);
 });
 
 chrome.windows.onBoundsChanged.addListener(rememberSize);
 
-// Open popups by window id: { kind: 'link' or 'page', sourceWindowId, width, height, dimmedTabId }.
-// The size is the one Poplet or the user gave it last, without maximizing or snapping. dimmedTabId is
-// the tab of the source page until the source window gets focus. A popup that is not in here is foreign.
+// Open popups by window id: { kind: 'link' or 'page', sourceWindowId, tabId, width, height, dimmedTabId },
+// with closing: true once Poplet closes it. The size is the one Poplet or the user gave it last, without
+// maximizing or snapping. dimmedTabId is the tab of the source page until the source window gets focus.
+// A popup that is not in here is foreign.
 function updatePopups(change) {
   return updateStored(chrome.storage.session, 'popups', {}, change);
+}
+
+function forgetPopup(windowId) {
+  return updatePopups(({ [windowId]: closed, ...others }) => others);
 }
 
 // Window ids, the last focused first. Windows not focused since the extension started are missing.
@@ -141,14 +240,14 @@ async function homeOf({ sourceWindowId }, incognito) {
 // { x, y } on the screen where the trigger was, if it had one.
 async function openPopup(content, kind, sourceTab, pointer) {
   const [source, displays, settings] = await Promise.all([
-    chrome.windows.get(sourceTab.windowId),
+    // The source can be a popup that has closed itself.
+    chrome.windows.get(sourceTab.windowId).catch(() => chrome.windows.getLastFocused()),
     chrome.system.display.getInfo(),
     loadSettings(),
   ]);
   const { workArea } = displayOf(displays, pointer ? { left: pointer.x, top: pointer.y, width: 0, height: 0 } : source);
   const { siteSizes = {} } = settings.rememberSize === 'site' ? await chrome.storage.local.get('siteSizes') : {};
-  const { url, pendingUrl } = content.tabId ? await chrome.tabs.get(content.tabId) : content;
-  const size = siteSizes[hostnameOf(url || pendingUrl)]
+  const size = siteSizes[hostnameOf(content.url ?? await addressOf(content.tabId))]
     ?? { width: settings.defaultWidth, height: settings.defaultHeight };
   const popup = await chrome.windows.create({
     ...content,
@@ -160,8 +259,21 @@ async function openPopup(content, kind, sourceTab, pointer) {
   const dimmedTabId = content.tabId === sourceTab.id ? undefined : sourceTab.id;
   await updatePopups((popups) => ({
     ...popups,
-    [popup.id]: { kind, sourceWindowId: source.id, width: popup.width, height: popup.height, dimmedTabId },
+    [popup.id]: {
+      kind, sourceWindowId: source.id, tabId: popup.tabs[0].id, width: popup.width, height: popup.height, dimmedTabId,
+    },
   }));
+  await tellIfInPopup(popup.tabs[0].id);
+}
+
+// A tab that a page has just opened by script has no address for its first milliseconds, and never gets
+// one when the script gave none.
+async function addressOf(tabId) {
+  for (let tries = 0; tries < 10; tries++) {
+    const { url, pendingUrl } = await chrome.tabs.get(tabId);
+    if (url || pendingUrl) return url || pendingUrl;
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
 }
 
 async function setDimming(tabId, isDimmed) {

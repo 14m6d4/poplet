@@ -56,8 +56,10 @@ const test = base.extend({
       channel: 'chromium',
       headless: !headed,
       viewport: null, // a fixed viewport would resize the popups
-      ignoreDefaultArgs: ['--disable-back-forward-cache'], // going back works as it does for a user
-      args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`, '--screen-info={1920x1080}'],
+      // Going back works as it does for a user. Silent either way, but a tab only counts as playing audio
+      // without --mute-audio.
+      ignoreDefaultArgs: ['--disable-back-forward-cache', '--mute-audio'],
+      args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`, '--screen-info={1920x1080}', '--disable-audio-output'],
     });
     await use(context);
     await context.close();
@@ -84,8 +86,7 @@ const test = base.extend({
   // Stops the service worker the way the browser does after 30 idle seconds.
   stopWorker: async ({ context, worker }, use) => {
     await use(async () => {
-      const page = await context.newPage();
-      const session = await context.newCDPSession(page);
+      const session = await context.newCDPSession(context.pages()[0]);
       const versions = new Map();
       let changed = () => {};
       session.on('ServiceWorker.workerVersionUpdated', (event) => {
@@ -100,7 +101,7 @@ const test = base.extend({
       await until(ours);
       await session.send('ServiceWorker.stopWorker', { versionId: ours().versionId });
       await until(() => ours().runningStatus === 'stopped');
-      await page.close();
+      await session.detach();
     });
   },
 
@@ -176,6 +177,45 @@ function focusWindow(worker, id) {
   }, [id, !headed]);
 }
 
+// Opens a link popup with a Shift+click in the page, waits until it is on record, and gives its
+// Playwright page and its window id.
+async function openLinkPopup(page, worker, url) {
+  const before = await popupIds(worker);
+  const opened = page.context().waitForEvent('page');
+  await page.evaluate((href) => {
+    const link = Object.assign(document.createElement('a'), { id: 'opens-popup', href, textContent: 'Open' });
+    document.getElementById(link.id)?.remove();
+    document.body.prepend(link);
+  }, url);
+  await page.click('#opens-popup', { modifiers: ['Shift'] });
+  const popup = await opened;
+  await popup.waitForURL(url);
+  await ready(popup);
+  await expect.poll(async () => (await popupIds(worker)).length).toBe(before.length + 1);
+  return { popup, id: (await popupIds(worker)).find((id) => !before.includes(id)) };
+}
+
+// Adds an iframe that shows frame.html to a page and gives its content. Playwright now and then waits
+// forever for an iframe that is there when a popup opens, so popup.html has none.
+async function addFrame(page, { origin = '', sandbox } = {}) {
+  await page.evaluate(([src, flags]) => {
+    const frame = document.createElement('iframe');
+    if (flags !== undefined) frame.setAttribute('sandbox', flags);
+    frame.src = src;
+    document.body.prepend(frame);
+  }, [`${origin}/frame.html`, sandbox]);
+  const frame = page.frameLocator('iframe');
+  await frame.locator('#blank').waitFor();
+  // Chromium drops input to a cross-origin iframe that moved within the last half second.
+  await page.waitForTimeout(600);
+  return frame;
+}
+
+// The window ids of Poplet's own popups.
+function popupIds(worker) {
+  return worker.evaluate(async () => Object.keys((await chrome.storage.session.get({ popups: {} })).popups).map(Number));
+}
+
 // Waits until the content scripts of a loaded page have read the settings. Before that they leave every
 // key and click to the page, and only a test is fast enough to make one.
 async function ready(page) {
@@ -189,4 +229,4 @@ async function ready(page) {
   await session.detach();
 }
 
-module.exports = { test, expect, windows, popups, focusWindow, ready };
+module.exports = { test, expect, windows, popups, focusWindow, ready, openLinkPopup, popupIds, addFrame };
