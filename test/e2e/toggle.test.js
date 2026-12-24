@@ -1,4 +1,4 @@
-const { test, expect, windows, popups, focusWindow, ready } = require('./fixtures.js');
+const { test, expect, windows, popups, workArea, focusWindow, ready } = require('./fixtures.js');
 
 test.beforeEach(async ({ page, site, worker }) => {
   // Some tests focus a normal window while a link popup is open.
@@ -110,9 +110,10 @@ test('ACT-1: resizing a popup to the whole work area or restoring a maximized on
   await openLinkPopup(page, worker);
   const [{ id }] = await popups(worker);
   const change = (update) => worker.evaluate(([popupId, update]) => chrome.windows.update(popupId, update), [id, update]);
-  await change({ left: 0, top: 0, width: 1920, height: 1080 });
+  const area = await workArea(worker);
+  await change({ left: area.left, top: area.top, width: area.width, height: area.height });
   await page.waitForTimeout(1000);
-  expect(await popups(worker)).toMatchObject([{ id, width: 1920, height: 1080 }]);
+  expect(await popups(worker)).toMatchObject([{ id, width: area.width, height: area.height }]);
 
   await change({ left: 100, top: 100, width: 700, height: 500 });
   await promote.uncheck();
