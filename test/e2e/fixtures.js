@@ -177,6 +177,17 @@ function focusWindow(worker, id) {
   }, [id, !headed]);
 }
 
+// Two engines that search the test site, so that no test asks a real one.
+function useEngines(worker, site, names = ['First', 'Second']) {
+  const engines = names.map((name) => ({ name, url: `${site}/${name.toLowerCase()}?q=%s` }));
+  return worker.evaluate((stored) => chrome.storage.sync.set({ engines: stored }), engines);
+}
+
+// What each popup searches for, and where: [['/first', 'words'], ...].
+async function searches(worker) {
+  return (await popups(worker)).map(({ url }) => [new URL(url).pathname, new URL(url).searchParams.get('q')]);
+}
+
 // Opens a link popup with a Shift+click in the page, waits until it is on record, and gives its
 // Playwright page and its window id.
 async function openLinkPopup(page, worker, url) {
@@ -229,4 +240,4 @@ async function ready(page) {
   await session.detach();
 }
 
-module.exports = { test, expect, windows, popups, focusWindow, ready, openLinkPopup, popupIds, addFrame };
+module.exports = { test, expect, windows, popups, focusWindow, ready, openLinkPopup, popupIds, addFrame, useEngines, searches };
