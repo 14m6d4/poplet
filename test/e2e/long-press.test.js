@@ -83,6 +83,8 @@ test('OPEN-1: a hand that is not quite still can make a long press', async ({ pa
 });
 
 test('OPEN-1: moving on after a long press starts no drag', async ({ page, worker }) => {
+  await worker.evaluate(() => chrome.storage.sync.set({ drag: true }));
+  await ready(page);
   const { x, y } = await pointOn(page.locator('#link'));
   await page.evaluate(() => { window.drags = 0; addEventListener('dragstart', () => { drags++; }); });
   await press(page, { x, y });

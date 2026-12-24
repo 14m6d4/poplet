@@ -6,7 +6,7 @@ chrome.runtime.onMessage.addListener((message, sender) => {
   if (message.type === 'open' && isWebUrl(message.url)) openPopup({ url: message.url }, 'link', sender.tab, message.pointer);
   if (message.type === 'search') search(message.text, sender.tab, 0, message.pointer);
   // Frames of a tab have no other way to talk to each other.
-  if (message.type === 'dragged') chrome.tabs.sendMessage(sender.tab.id, message).catch(() => {});
+  if (['dragged', 'doubleTap'].includes(message.type)) chrome.tabs.sendMessage(sender.tab.id, message).catch(() => {});
   if (message.type === 'hotkeyToggle') toggle(sender.tab);
   if (message.type === 'hotkeySearch') search(message.text, sender.tab);
   if (message.type === 'hotkeyPin') togglePin(sender.tab);
