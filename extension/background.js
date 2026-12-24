@@ -57,11 +57,11 @@ async function onFocus(windowId, focusedAt) {
   });
 }
 
-// OPEN-4: a tab opened from a popup. In the background or in a new window it stays where it is, in front of a
-// window that was there it becomes a popup.
-// `active` comes from the event, because a next tab can be in front by now. The opener comes from the open
+// OPEN-4: a tab opened from a popup. One in the background, or that the user opened in a new window, stays where
+// it is. Any other becomes a popup.
+// `active` and `index` come from the event, because a next tab can be there by now. The opener comes from the open
 // tabs, because Edge leaves it out of the event.
-async function onTabCreated(createdAt, { id, windowId, active, incognito }, popupsBefore, openTabs) {
+async function onTabCreated(createdAt, { id, windowId, index, active, status, incognito }, popupsBefore, openTabs) {
   const tab = openTabs.find((openTab) => openTab.id === id);
   const hasTab = (popupId) => openTabs.some((openTab) => openTab.windowId === Number(popupId));
   // A tab forgets its opener when that one closes. Then it was the popup that was on record when the tab came,
@@ -74,13 +74,12 @@ async function onTabCreated(createdAt, { id, windowId, active, incognito }, popu
   if ((await chrome.windows.get(windowId)).type !== 'normal') return;
   await updateStored(chrome.storage.session, 'popupTabCreatedAt', 0, () => createdAt);
   if (!tab || !active) return;
-  // Shift+click and "Open link in new window" give the tab a window of its own, a script only when there
-  // is no normal window to put the tab in.
-  const tabs = await chrome.tabs.query({ windowId });
-  const normalWindows = await chrome.windows.getAll({ windowTypes: ['normal'] });
-  if (tabs.length === 1 && normalWindows.some((other) => other.id !== windowId && other.incognito === incognito)) return;
+  // The first tab of a new window. One that the user opens is already loading when it is created, one that a
+  // script opens is still empty.
+  if (index === 0 && status === 'loading') return;
   // Left alone, the browser would pick a neighbour of the tab that leaves, not the tab the user was on.
   const { activeTabIds } = await chrome.storage.session.get({ activeTabIds: [] });
+  const tabs = await chrome.tabs.query({ windowId });
   const previous = tabs.find((tab) => activeTabIds.includes(tab.id));
   if (previous) await chrome.tabs.update(previous.id, { active: true });
   await openPopup({ tabId: id }, 'link', { windowId: Number(openerId), incognito });
