@@ -36,6 +36,18 @@ test('POS-1: a popup opens beside the pointer at 200% page zoom', async ({ page,
   expect(Math.abs(top - (at100.bottom - 2 * (inner - link.y - link.height / 2)))).toBeLessThan(20);
 });
 
+test('POS-1: a link opened by keyboard has no pointer, so its popup is centred on the display of the source window', async ({ page, worker }) => {
+  await worker.evaluate(async () => {
+    const half = (left) => ({ left, top: 0, width: 960, height: 1080 });
+    chrome.system.display.getInfo = async () => [half(0), half(960)].map((area) => ({ bounds: area, workArea: area }));
+    const [source] = await chrome.windows.getAll();
+    await chrome.windows.update(source.id, { left: 1000, top: 0, width: 800, height: 700 });
+  });
+  await page.focus('#link');
+  await page.keyboard.press('Shift+Enter');
+  await expect.poll(() => popups(worker)).toMatchObject([{ left: 990, top: 90, width: 900, height: 900 }]);
+});
+
 test('POS-1, SET-1: the options page changes the position', async ({ page, options, worker }) => {
   const position = options.getByRole('combobox', { name: 'Position' });
   await expect(position).toHaveValue('pointer');
