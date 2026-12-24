@@ -7,6 +7,7 @@ const DEFAULT_SIZE = { width: 900, height: 900 };
 chrome.runtime.onMessage.addListener((message, sender) => {
   if (message.type === 'open' && isWebUrl(message.url)) openPopup({ url: message.url }, 'link', sender.tab);
   if (message.type === 'inPopup?') tellIfInPopup(sender.tab.id, { documentId: sender.documentId });
+  if (message.type === 'closePopup') closePopup(sender.tab.windowId);
   if (message.type === 'navigate' && isWebUrl(message.url) && !sender.tab.pendingUrl) chrome.tabs.update(sender.tab.id, { url: message.url });
 });
 
@@ -67,6 +68,10 @@ async function onTabCreated({ id, windowId, active }, createdAt) {
   const previous = (await chrome.tabs.query({ windowId })).find((tab) => activeTabIds.includes(tab.id));
   if (previous) await chrome.tabs.update(previous.id, { active: true });
   await openPopup({ tabId: id }, 'link', opener);
+}
+
+async function closePopup(windowId) {
+  if (windowId in await getPopups()) await chrome.windows.remove(windowId);
 }
 
 async function autoClose(popups) {
