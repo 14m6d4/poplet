@@ -5,7 +5,7 @@ const DEFAULT_SIZE = { width: 900, height: 900 };
 // The browser stops this worker when it is idle: register every listener here at the top level,
 // and keep state in chrome.storage, never in a global.
 chrome.runtime.onMessage.addListener((message, sender) => {
-  if (message.type === 'open' && isWebUrl(message.url)) openLinkPopup(message.url, sender.tab);
+  if (message.type === 'open' && isWebUrl(message.url)) openPopup({ url: message.url }, 'link', sender.tab);
 });
 
 chrome.windows.onRemoved.addListener((windowId) => {
@@ -17,16 +17,17 @@ function updatePopups(change) {
   return updateStored(chrome.storage.session, 'popups', {}, change);
 }
 
-async function openLinkPopup(url, sourceTab) {
+// Opens a popup that shows { url }, or takes over the live tab { tabId }.
+async function openPopup(content, kind, sourceTab) {
   const [source, displays] = await Promise.all([
     chrome.windows.get(sourceTab.windowId),
     chrome.system.display.getInfo(),
   ]);
   const popup = await chrome.windows.create({
-    url,
+    ...content,
     type: 'popup',
     incognito: sourceTab.incognito,
     ...centreIn(displayOf(displays, source).workArea, DEFAULT_SIZE),
   });
-  await updatePopups((popups) => ({ ...popups, [popup.id]: { kind: 'link', sourceWindowId: source.id } }));
+  await updatePopups((popups) => ({ ...popups, [popup.id]: { kind, sourceWindowId: source.id } }));
 }
