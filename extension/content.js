@@ -1,0 +1,53 @@
+let settings;
+
+async function loadSettings() {
+  settings = readSettings(await chrome.storage.sync.get());
+}
+
+loadSettings();
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === 'sync') loadSettings();
+});
+
+// On window in the capture phase from document start, so this runs before any handler of the site.
+window.addEventListener('click', (event) => {
+  // runtime.id is gone in pages that outlive an update of the extension: leave the click alone there.
+  if (!settings?.modifierClick || !event.isTrusted || !chrome.runtime?.id || !isModifierHeld(event)) return;
+  const url = targetUrl(pathOf(event));
+  if (!url) return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  chrome.runtime.sendMessage({ type: 'open', url });
+}, true);
+
+// True when the configured modifier is down and no other one is.
+function isModifierHeld(event) {
+  return ['shift', 'ctrl', 'alt', 'meta'].every((key) => event[`${key}Key`] === (key === settings.modifier));
+}
+
+// The elements under the pointer, innermost first. composedPath() stops at a closed shadow root,
+// so look inside those by position.
+function pathOf(event) {
+  let path = event.composedPath();
+  for (;;) {
+    const root = path[0] instanceof HTMLElement && chrome.dom.openOrClosedShadowRoot(path[0]);
+    let element = root && root.elementFromPoint(event.clientX, event.clientY);
+    if (!element || !root.contains(element)) return path;
+    const inside = [];
+    for (; element; element = element.parentElement) inside.push(element);
+    path = [...inside, ...path];
+  }
+}
+
+// The URL a trigger opens for these elements, or undefined to leave them to the browser.
+function targetUrl(path) {
+  const link = path.find((node) => node instanceof Element && node.matches(':any-link'));
+  const image = path[0] instanceof HTMLImageElement ? path[0].currentSrc : undefined;
+  const url = link ? linkUrl(link) : image;
+  return isWebUrl(url) ? url : undefined;
+}
+
+function linkUrl(link) {
+  // An SVG link's href is an object that holds the attribute as written.
+  return typeof link.href === 'string' ? link.href : URL.parse(link.href.baseVal, link.baseURI)?.href;
+}

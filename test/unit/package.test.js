@@ -1,0 +1,26 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const root = path.join(__dirname, '../../extension');
+const manifest = JSON.parse(fs.readFileSync(path.join(root, 'manifest.json'), 'utf8'));
+const sources = fs.readdirSync(root, { recursive: true }).filter((name) => /\.(js|html|css)$/.test(name));
+
+test('SET-2: the extension asks for no permission beyond those the PRD names', () => {
+  const allowed = ['contextMenus', 'storage', 'system.display'];
+  assert.deepEqual(manifest.permissions.filter((name) => !allowed.includes(name)), []);
+  assert.deepEqual(manifest.host_permissions, ['<all_urls>']);
+});
+
+test('SET-2: no source file can make a network request', () => {
+  for (const name of sources) {
+    const text = fs.readFileSync(path.join(root, name), 'utf8');
+    assert.doesNotMatch(text, /\bfetch\(|XMLHttpRequest|WebSocket|EventSource|sendBeacon|(src|href)="(https?:)?\/\//, name);
+  }
+});
+
+test('PRD: no runtime dependencies', () => {
+  const { dependencies } = JSON.parse(fs.readFileSync(path.join(__dirname, '../../package.json'), 'utf8'));
+  assert.equal(dependencies, undefined);
+});

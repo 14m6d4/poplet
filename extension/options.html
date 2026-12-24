@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Poplet options</title>
+  <link rel="stylesheet" href="options.css">
+  <script src="lib/settings.js" defer></script>
+  <script src="options.js" defer></script>
+</head>
+<body>
+  <main>
+    <h1>Poplet options</h1>
+    <!-- options.js binds every control to the setting its name attribute gives. -->
+    <form id="settings">
+      <section>
+        <h2>Opening</h2>
+        <label><input type="checkbox" name="modifierClick"> Modifier+click</label>
+        <label>Modifier
+          <select name="modifier">
+            <option value="shift">Shift</option>
+            <option value="ctrl">Ctrl</option>
+            <option value="alt">Alt</option>
+          </select>
+        </label>
+      </section>
+    </form>
+  </main>
+</body>
+</html>
