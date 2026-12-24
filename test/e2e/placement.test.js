@@ -1,4 +1,4 @@
-const { test, expect, popups } = require('./fixtures.js');
+const { test, expect, popups, workArea } = require('./fixtures.js');
 
 test.beforeEach(async ({ page, site, worker }) => {
   await page.goto(`${site}/links.html`);
@@ -51,8 +51,13 @@ test('POS-1: a link opened by keyboard has no pointer, so its popup is centred o
 test('POS-1, SET-1: the options page changes the position', async ({ page, options, worker }) => {
   const position = options.getByRole('combobox', { name: 'Position' });
   await expect(position).toHaveValue('pointer');
+  const area = await workArea(worker);
+  const right = area.left + area.width - 900;
+  const bottom = area.top + area.height - 900;
+  const centre = Math.round((area.left + right) / 2);
+  const middle = Math.round((area.top + bottom) / 2);
   for (const [label, value, left, top] of [
-    ['Centre', 'centre', 510, 90], ['Bottom right corner', 'bottom-right', 1020, 180], ['Left edge', 'left', 0, 90],
+    ['Centre', 'centre', centre, middle], ['Bottom right corner', 'bottom-right', right, bottom], ['Left edge', 'left', area.left, middle],
   ]) {
     await options.bringToFront();
     await position.selectOption(label);
@@ -76,8 +81,9 @@ test('POS-2, SET-1: the options page changes the default size', async ({ page, o
   await stored(options, { defaultWidth: 640, defaultHeight: 5000 });
   await page.bringToFront();
   await page.click('#link', shift);
-  // Shrunk to the work area of the display, 1920 x 1080.
-  await expect.poll(() => popups(worker)).toMatchObject([{ top: 0, width: 640, height: 1080 }]);
+  // Shrunk to the work area of the display.
+  const { top, height: available } = await workArea(worker);
+  await expect.poll(() => popups(worker)).toMatchObject([{ top, width: 640, height: available }]);
 });
 
 test('POS-2, SET-1: holding an arrow key stores the size it ends at, and the next change is stored too', async ({ options }) => {

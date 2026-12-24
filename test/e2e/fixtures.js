@@ -76,7 +76,8 @@ const test = base.extend({
       // Going back works as it does for a user. Silent either way, but a tab only counts as playing audio
       // without --mute-audio.
       ignoreDefaultArgs: ['--disable-back-forward-cache', '--mute-audio'],
-      args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`, '--screen-info={1920x1080}', '--disable-audio-output'],
+      // Sizes and positions come back up to 1 px off at another scale.
+      args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`, '--screen-info={1920x1080}', '--disable-audio-output', '--force-device-scale-factor=1'],
     });
     await use(context);
     await context.close();
@@ -285,6 +286,11 @@ const linkPlaces = {
   'a link in a srcdoc iframe': (page) => pointOn(page.frameLocator('#srcdoc').locator('#link')),
 };
 
+// The work area of the primary display, 1920 x 1080 unless the windows are visible.
+function workArea(worker) {
+  return worker.evaluate(async () => (await chrome.system.display.getInfo()).find((display) => display.isPrimary).workArea);
+}
+
 // The window ids of Poplet's own popups.
 function popupIds(worker) {
   return worker.evaluate(async () => Object.keys((await chrome.storage.session.get({ popups: {} })).popups).map(Number));
@@ -309,4 +315,4 @@ async function ready(page, { inPopup = false } = {}) {
   await session.detach();
 }
 
-module.exports = { headed, test, expect, windows, popups, focusWindow, clickMenu, ready, openLinkPopup, newPopupId, popupIds, addFrame, pointOn, linkPlaces, useEngines, searches, icon };
+module.exports = { headed, test, expect, windows, popups, workArea, focusWindow, clickMenu, ready, openLinkPopup, newPopupId, popupIds, addFrame, pointOn, linkPlaces, useEngines, searches, icon };

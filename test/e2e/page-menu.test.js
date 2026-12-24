@@ -1,4 +1,4 @@
-const { test, expect, popups, windows, focusWindow, clickMenu, openLinkPopup, popupIds, useEngines, searches, icon } = require('./fixtures.js');
+const { test, expect, popups, windows, workArea, focusWindow, clickMenu, openLinkPopup, popupIds, useEngines, searches, icon } = require('./fixtures.js');
 
 test.beforeEach(async ({ page, site, worker }) => {
   await page.goto(`${site}/form.html`);
@@ -105,8 +105,9 @@ test('POS-1, OPEN-1: a popup from the context menu opens next to where the menu 
   await target.click({ button: 'right' });
   const [x, y] = await target.evaluate(() => window.at);
   await clickMenu(worker, 'openTarget', source.id, { linkUrl: `${site}/target`, frameId });
-  // Right of the pointer, and as high as the work area of 1080 leaves room for 900.
-  await expect.poll(() => popups(worker)).toMatchObject([{ left: x + 10, top: Math.min(y, 180) }]);
+  // Right of the pointer, and as high as the work area leaves room for 900.
+  const area = await workArea(worker);
+  await expect.poll(() => popups(worker)).toMatchObject([{ left: x + 10, top: Math.min(y, area.top + area.height - 900) }]);
 });
 
 // Edge shows a PDF in a guest of its own, and the browser gives a click in there no real tab.
@@ -114,12 +115,15 @@ for (const [name, noTab] of [['a tab without an id', { id: -1, windowId: -1, inc
   test(`OPEN-1, POS-1: the context menu opens links and searches from a PDF viewer, where a click has ${name}`, async ({ page, site, worker }) => {
     await useEngines(worker, site);
     const [source] = await windows(worker);
+    const area = await workArea(worker);
     await focusWindow(worker, source.id);
     const click = (info) => worker.evaluate(([about, tab]) => chrome.contextMenus.onClicked.dispatch(about, tab), [info, noTab]);
     // The page around the viewer remembers an earlier menu, which is not where this one was.
     await page.mouse.click(5, 5, { button: 'right' });
     await click({ menuItemId: 'openTarget', linkUrl: `${site}/target` });
-    await expect.poll(() => popups(worker)).toMatchObject([{ url: `${site}/target`, left: 510, top: 90 }]);
+    await expect.poll(() => popups(worker)).toMatchObject([{
+      url: `${site}/target`, left: Math.round(area.left + (area.width - 900) / 2), top: Math.round(area.top + (area.height - 900) / 2),
+    }]);
     await click({ menuItemId: 'engine-1', selectionText: 'words' });
     await expect.poll(async () => (await popups(worker)).map(({ url }) => url).sort()).toEqual([`${site}/second?q=words`, `${site}/target`]);
   });
