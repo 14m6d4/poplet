@@ -25,7 +25,8 @@ form.addEventListener('keydown', (event) => {
   const hotkey = hotkeyOf(event);
   if (hotkey) {
     event.preventDefault();
-    setHotkey(event.target, hotkey);
+    // Every one is a write, and the browser refuses more than 120 in a minute.
+    if (!event.repeat) setHotkey(event.target, hotkey);
   } else if (event.key.length === 1) {
     showHotkeyMessage('A hotkey needs Ctrl, Alt or Meta, or is a function key. Ctrl and Alt together are not possible: Windows sends them for AltGr.');
   }

@@ -64,6 +64,18 @@ test('KEY-1, SET-1: a hotkey is recorded by pressing it, and open tabs follow', 
   await expect(field(options)).toHaveValue('Ctrl+Shift+Y');
 });
 
+test('KEY-1, SET-1: a combination held down is saved once, so that the next one is saved too', async ({ options }) => {
+  // The browser refuses more than 120 writes of synced settings in a minute.
+  await options.keyboard.down('Alt');
+  await field(options).focus();
+  for (let press = 0; press < 130; press++) await options.keyboard.down('y');
+  await options.keyboard.up('y');
+  await options.keyboard.up('Alt');
+  await field(options).press('Alt+U');
+  await expect(field(options)).toHaveValue('Alt+U');
+  await expect.poll(() => options.evaluate(async () => (await chrome.storage.sync.get()).hotkeyToggle)).toBe('Alt+U');
+});
+
 test('KEY-1, SET-1: a hotkey can be cleared and reset, and open tabs follow', async ({ page, options, worker }) => {
   await toggle(options).getByRole('button', { name: 'Clear' }).click();
   await expect(field(options)).toHaveValue('');
