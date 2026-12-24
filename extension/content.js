@@ -48,16 +48,28 @@ function pathOf(event) {
   return pathInside(event.composedPath(), event);
 }
 
-// Adds what is at this point inside the first element of the path. That can also be the document.
+// Adds what is at this point inside the first element of the path, which can also be the document, and the closed
+// shadow roots around that.
 function pathInside(path, event) {
   for (;;) {
     const root = path[0] === document ? document : path[0] instanceof HTMLElement && chrome.dom.openOrClosedShadowRoot(path[0]);
-    let element = root && root.elementFromPoint(event.clientX, event.clientY);
-    if (!element || !root.contains(element)) return path;
-    const inside = [];
-    for (; element; element = element.assignedSlot ?? element.parentElement ?? element.getRootNode().host) inside.push(element);
-    path = [...inside, ...path];
+    const element = root && root.elementFromPoint(event.clientX, event.clientY);
+    if (!element || !root.contains(element)) break;
+    path = [element, ...path];
   }
+  const around = [];
+  for (let element = path[0]; element instanceof Element;) {
+    around.push(element);
+    element = slotOf(element) ?? element.parentElement ?? element.getRootNode().host;
+  }
+  return [...new Set([...around, ...path])];
+}
+
+// The slot that shows an element. assignedSlot does not tell of one in a closed shadow root.
+function slotOf(element) {
+  if (element.assignedSlot || !(element.parentElement instanceof HTMLElement)) return element.assignedSlot;
+  const slots = chrome.dom.openOrClosedShadowRoot(element.parentElement)?.querySelectorAll('slot') ?? [];
+  return [...slots].find((slot) => slot.assignedElements().includes(element));
 }
 
 // The URL a trigger opens for these elements, or undefined to leave them to the browser.
