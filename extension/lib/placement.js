@@ -8,15 +8,40 @@ function displayOf(displays, rect) {
     && y >= bounds.top && y < bounds.top + bounds.height) ?? displays[0];
 }
 
-function centreIn(workArea, size) {
+// Where a popup of this size goes: near { x, y } when the position is 'pointer' and there is one,
+// else in the centre or at the edge or corner that the position names.
+function place(workArea, size, position, pointer) {
   const width = Math.min(size.width, workArea.width);
   const height = Math.min(size.height, workArea.height);
-  return {
-    left: Math.round(workArea.left + (workArea.width - width) / 2),
-    top: Math.round(workArea.top + (workArea.height - height) / 2),
-    width,
-    height,
-  };
+  const maxLeft = workArea.left + workArea.width - width;
+  const maxTop = workArea.top + workArea.height - height;
+  const at = (left, top) => ({ left: Math.round(left), top: Math.round(top), width, height });
+
+  if (position === 'pointer' && pointer) {
+    const { x, y } = pointer;
+    const gap = 10;
+    const clampLeft = (left) => Math.min(Math.max(left, workArea.left), maxLeft);
+    const clampTop = (top) => Math.min(Math.max(top, workArea.top), maxTop);
+    const after = clampLeft(x + gap);
+    const before = clampLeft(x - gap - width);
+    const below = clampTop(y + gap);
+    const above = clampTop(y - gap - height);
+    if (after > x) return at(after, clampTop(y));
+    if (before + width <= x) return at(before, clampTop(y));
+    if (below > y) return at(clampLeft(x), below);
+    return at(clampLeft(x), above);
+  }
+
+  const along = (start, end, low, high) => (
+    position.includes(start) ? low : position.includes(end) ? high : (low + high) / 2);
+  return at(along('left', 'right', workArea.left, maxLeft), along('top', 'bottom', workArea.top, maxTop));
 }
 
-if (typeof module === 'object') module.exports = { displayOf, centreIn };
+// True when a popup of the size before was given another size by hand. A new height that fills the
+// work area is a snap; a popup that already had that height can still get another width.
+function isResize(before, { width, height, state }, workArea) {
+  return state === 'normal' && (width !== before.width || height !== before.height)
+    && (height < workArea.height || height === before.height);
+}
+
+if (typeof module === 'object') module.exports = { displayOf, isResize, place };

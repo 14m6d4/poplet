@@ -2,7 +2,7 @@
 
 Open links, images, searches and pages in a popup window, without leaving the page you are reading. For Microsoft Edge and other Chromium browsers.
 
-**Status: in development, not released.** Shift+click on a link or an image opens it in a popup. Alt+P or the context menu turns a page into a popup and back into a tab, and maximizing a popup makes it a tab too. The options page changes or turns off each of these except the context menu. Everything else in the list below is still to come. The full specification is in [`docs/PRD.md`](./docs/PRD.md).
+**Status: in development, not released.** Shift+click on a link or an image opens it in a popup next to the pointer, at the size you last gave a popup of that site, and dims the page behind it. Alt+P or the context menu turns a page into a popup and back into a tab, and maximizing a popup makes it a tab too. The options page changes or turns off each of these except the context menu. Everything else in the list below is still to come. The full specification is in [`docs/PRD.md`](./docs/PRD.md).
 
 - Shift+click a link, or use the context menu, to open it in a popup next to the pointer
 - Go back to your page and the popup closes itself, unless you pin it
