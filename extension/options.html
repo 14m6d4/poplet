@@ -36,6 +36,16 @@
         <label><input type="checkbox" name="duplicatePage"> Duplicate the page instead of moving its tab</label>
       </section>
       <section>
+        <h2>Engines</h2>
+        <p id="engine-help">Selected text is searched with the first engine, and the context menu offers each of them. Write %s in the URL where the text goes.</p>
+        <fieldset name="engines" aria-describedby="engine-help">
+          <legend>Engines</legend>
+          <ol id="engines"></ol>
+          <button type="button" value="add">Add engine</button>
+        </fieldset>
+        <p id="engine-message" role="status"></p>
+      </section>
+      <section>
         <h2>Popups</h2>
         <label><input type="checkbox" name="promoteOnMaximize"> Maximizing a popup turns it into a tab</label>
       </section>
@@ -96,6 +106,18 @@
         <label><input type="checkbox" name="closeOnEsc"> Esc closes the focused popup</label>
       </section>
     </form>
+    <template id="engine">
+      <li>
+        <fieldset>
+          <legend></legend>
+          <label>Name <input class="name"></label>
+          <label>URL <input class="url" inputmode="url" spellcheck="false"></label>
+          <button type="button" value="up">Move up</button>
+          <button type="button" value="down">Move down</button>
+          <button type="button" value="remove">Remove</button>
+        </fieldset>
+      </li>
+    </template>
   </main>
 </body>
 </html>
