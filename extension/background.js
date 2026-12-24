@@ -60,7 +60,7 @@ async function loadSettings() {
   return readSettings(await chrome.storage.sync.get());
 }
 
-// Open popups by window id: { kind: 'link', sourceWindowId }. A popup that is not in here is foreign.
+// Open popups by window id: { kind: 'link' or 'page', sourceWindowId }. A popup that is not in here is foreign.
 function updatePopups(change) {
   return updateStored(chrome.storage.session, 'popups', {}, change);
 }

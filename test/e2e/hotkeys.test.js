@@ -22,8 +22,7 @@ test('KEY-1: a hotkey works while an iframe has the focus', async ({ page, worke
   await expect.poll(() => popups(worker)).toHaveLength(1);
 });
 
-test('KEY-1: holding a hotkey down fires it once', async ({ page, options, worker }) => {
-  await page.bringToFront();
+test('KEY-1: holding a hotkey down fires it once', async ({ page, worker }) => {
   await page.keyboard.down('Alt');
   await page.keyboard.down('p');
   await expect.poll(() => popups(worker)).toHaveLength(1);
