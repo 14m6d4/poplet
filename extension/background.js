@@ -21,8 +21,8 @@ chrome.windows.onFocusChanged.addListener((windowId) => {
 chrome.tabs.onCreated.addListener((tab) => {
   const createdAt = Date.now();
   // Not in the queue: a popup that closes itself right after opening the tab is soon off the record.
-  const popups = getPopups();
-  inOrder(async () => onTabCreated(tab, createdAt, await popups));
+  const lookups = Promise.all([getPopups(), chrome.tabs.get(tab.id), chrome.tabs.query({})]);
+  inOrder(async () => onTabCreated(createdAt, ...await lookups));
 });
 
 chrome.tabs.onAttached.addListener((tabId) => tellIfInPopup(tabId));
@@ -57,11 +57,13 @@ async function onFocus(windowId, focusedAt) {
 
 // OPEN-4: a tab opened from a popup. In the background or in a
 // new window it stays where it is, in front of a window that was there it becomes a popup.
-async function onTabCreated({ id, windowId, active, incognito, openerTabId }, createdAt, popupsBefore) {
-  // Edge leaves openerTabId out of the event.
-  openerTabId ??= (await chrome.tabs.get(id)).openerTabId;
+// The tab comes from tabs.get, because Edge leaves openerTabId out of the event.
+async function onTabCreated(createdAt, popupsBefore, { id, windowId, active, incognito, openerTabId }, openTabs) {
   const popups = Object.entries({ ...popupsBefore, ...await getPopups() });
-  const [openerId] = popups.find(([, { tabId }]) => tabId === openerTabId) ?? [];
+  // A tab forgets its opener when that one closes. Then it was the popup that is on record without a tab.
+  const [openerId] = (openerTabId
+    ? popups.find(([, { tabId }]) => tabId === openerTabId)
+    : Object.entries(popupsBefore).find(([popupId]) => !openTabs.some((tab) => tab.windowId === Number(popupId)))) ?? [];
   if (!openerId) return;
   if ((await chrome.windows.get(windowId)).type !== 'normal') return;
   await updateStored(chrome.storage.session, 'popupTabCreatedAt', 0, () => createdAt);
