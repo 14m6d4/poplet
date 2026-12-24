@@ -76,8 +76,7 @@ const test = base.extend({
   // Stops the service worker the way the browser does after 30 idle seconds.
   stopWorker: async ({ context, worker }, use) => {
     await use(async () => {
-      const page = await context.newPage();
-      const session = await context.newCDPSession(page);
+      const session = await context.newCDPSession(context.pages()[0]);
       const versions = new Map();
       let changed = () => {};
       session.on('ServiceWorker.workerVersionUpdated', (event) => {
@@ -92,7 +91,7 @@ const test = base.extend({
       await until(ours);
       await session.send('ServiceWorker.stopWorker', { versionId: ours().versionId });
       await until(() => ours().runningStatus === 'stopped');
-      await page.close();
+      await session.detach();
     });
   },
 
@@ -122,8 +121,10 @@ function focusWindow(worker, id) {
   }, [id, !headed]);
 }
 
-// Opens a link popup that shows the URL, with a Shift+click in the page, and gives its Playwright page.
-async function openLinkPopup(page, url) {
+// Opens a link popup with a Shift+click in the page, waits until it is on record, and gives its
+// Playwright page and its window id.
+async function openLinkPopup(page, worker, url) {
+  const before = await popupIds(worker);
   const opened = page.context().waitForEvent('page');
   await page.evaluate((href) => {
     const link = Object.assign(document.createElement('a'), { id: 'opens-popup', href, textContent: 'Open' });
@@ -133,7 +134,13 @@ async function openLinkPopup(page, url) {
   await page.click('#opens-popup', { modifiers: ['Shift'] });
   const popup = await opened;
   await popup.waitForURL(url);
-  return popup;
+  await expect.poll(async () => (await popupIds(worker)).length).toBe(before.length + 1);
+  return { popup, id: (await popupIds(worker)).find((id) => !before.includes(id)) };
 }
 
-module.exports = { test, expect, windows, popups, focusWindow, openLinkPopup };
+// The window ids of Poplet's own popups.
+function popupIds(worker) {
+  return worker.evaluate(async () => Object.keys((await chrome.storage.session.get({ popups: {} })).popups).map(Number));
+}
+
+module.exports = { test, expect, windows, popups, focusWindow, openLinkPopup, popupIds };
