@@ -1,0 +1,79 @@
+const { test, expect, popups } = require('./fixtures.js');
+
+test.beforeEach(async ({ page, site, worker }) => {
+  await page.goto(`${site}/links.html`);
+});
+
+const shift = { modifiers: ['Shift'] };
+
+// Waits until a change on the options page is stored, so that the next popup uses it.
+function stored(options, settings) {
+  return expect.poll(() => options.evaluate(() => chrome.storage.sync.get())).toMatchObject(settings);
+}
+
+test('POS-1: a popup opens beside the pointer', async ({ page, worker }) => {
+  await page.evaluate(() => addEventListener('mousedown', (event) => { window.pointer = [event.screenX, event.screenY]; }));
+  await page.click('#link', shift);
+  await expect.poll(() => popups(worker)).toHaveLength(1);
+  const [x, y] = await page.evaluate(() => pointer);
+  expect(await popups(worker)).toMatchObject([{ left: x + 10, top: y, width: 900, height: 900 }]);
+});
+
+test('POS-1: a popup opens beside the pointer at 200% page zoom', async ({ page, worker }) => {
+  const at100 = await page.evaluate(() => ({ left: screenX + outerWidth - innerWidth, bottom: screenY + outerHeight }));
+  await worker.evaluate(async () => {
+    const [tab] = await chrome.tabs.query({ title: 'Links' });
+    await chrome.tabs.setZoom(tab.id, 2);
+  });
+  await expect.poll(() => page.evaluate(() => devicePixelRatio)).toBe(2);
+  const link = await page.locator('#link').boundingBox();
+  const inner = await page.evaluate(() => innerHeight);
+  await page.click('#link', shift);
+  await expect.poll(() => popups(worker)).toHaveLength(1);
+  const [{ left, top }] = await popups(worker);
+  // The window frame, about 10 px, is the only part a page cannot measure.
+  expect(Math.abs(left - 10 - (at100.left + 2 * (link.x + link.width / 2)))).toBeLessThan(20);
+  expect(Math.abs(top - (at100.bottom - 2 * (inner - link.y - link.height / 2)))).toBeLessThan(20);
+});
+
+test('POS-1, SET-1: the options page changes the position', async ({ page, options, worker }) => {
+  const position = options.getByRole('combobox', { name: 'Position' });
+  await expect(position).toHaveValue('pointer');
+  for (const [label, value, left, top] of [
+    ['Centre', 'centre', 510, 90], ['Bottom right corner', 'bottom-right', 1020, 180], ['Left edge', 'left', 0, 90],
+  ]) {
+    await options.bringToFront();
+    await position.selectOption(label);
+    await stored(options, { position: value });
+    await page.bringToFront();
+    const before = (await popups(worker)).length;
+    await page.click('#link', shift);
+    await expect.poll(() => popups(worker)).toHaveLength(before + 1);
+    expect((await popups(worker)).at(-1)).toMatchObject({ left, top });
+  }
+});
+
+test('POS-2, SET-1: the options page changes the default size', async ({ page, options, worker }) => {
+  const width = options.getByLabel('Default width');
+  const height = options.getByLabel('Default height');
+  await expect(width).toHaveValue('900');
+  await expect(height).toHaveValue('900');
+  await width.fill('640');
+  await height.fill('5000');
+  await height.blur();
+  await stored(options, { defaultWidth: 640, defaultHeight: 5000 });
+  await page.bringToFront();
+  await page.click('#link', shift);
+  // Shrunk to the work area of the display, 1920 x 1080.
+  await expect.poll(() => popups(worker)).toMatchObject([{ top: 0, width: 640, height: 1080 }]);
+});
+
+test('POS-2, SET-1: the options page does not store a size that is not valid', async ({ options }) => {
+  const width = options.getByLabel('Default width');
+  for (const value of ['', '12', '640.5']) {
+    await width.fill(value);
+    await width.blur();
+    expect(await width.evaluate((input) => input.validity.valid), value).toBe(false);
+    expect(await options.evaluate(() => chrome.storage.sync.get()), value).toEqual({});
+  }
+});

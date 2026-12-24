@@ -17,7 +17,7 @@ window.addEventListener('click', (event) => {
   if (!url) return;
   event.preventDefault();
   event.stopImmediatePropagation();
-  chrome.runtime.sendMessage({ type: 'open', url });
+  chrome.runtime.sendMessage({ type: 'open', url, pointer: { x: event.screenX, y: event.screenY } });
 }, true);
 
 // True when the configured modifier is down and no other one is.
