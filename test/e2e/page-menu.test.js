@@ -140,6 +140,14 @@ test('OPEN-2, ENG-1: the context menu searches the selected text with the engine
   await expect.poll(() => searches(worker)).toEqual([['/second', 'C# & C++ 100% $&']]);
 });
 
+test('OPEN-2, KEY-1: the context menu does not search what a password field gives', async ({ page, site, worker }) => {
+  await useEngines(worker, site);
+  const [source] = await windows(worker);
+  await clickMenu(worker, 'engine-0', source.id, { selectionText: '•••••••' });
+  await page.waitForTimeout(500);
+  expect(await popups(worker)).toEqual([]);
+});
+
 test('OPEN-1, OPEN-4: the context menu opens links and searches from inside a popup', async ({ page, site, worker }) => {
   await useEngines(worker, site);
   const { id } = await openLinkPopup(page, worker, `${site}/popup-source`);

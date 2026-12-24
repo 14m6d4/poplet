@@ -248,7 +248,7 @@ async function toggle(tab) {
 // OPEN-2: opens a search for the text with the engine at this place in the list, if there is both.
 async function search(text, sourceTab, index = 0, pointer) {
   const engine = (await loadSettings()).engines[index];
-  if (engine && text.trim()) await openPopup({ url: engineUrl(engine.url, text) }, 'link', sourceTab, pointer);
+  if (engine && isSearchable(text)) await openPopup({ url: engineUrl(engine.url, text) }, 'link', sourceTab, pointer);
 }
 
 // Turns a tab of a normal window into a page popup.
