@@ -248,6 +248,18 @@ test('OPEN-4: a target="_blank" link in an iframe whose sandbox forbids both doe
   expect(await tabsOf(worker, normalId)).toHaveLength(1);
 });
 
+test('OPEN-4: a link whose page keeps setting target="_blank" back opens a link popup', async ({ page, site, worker }) => {
+  const { popup, id } = await openLinkPopup(page, worker, `${site}/popup.html`);
+  await popup.evaluate(() => {
+    const link = document.getElementById('blank');
+    new MutationObserver(() => { if (link.target !== '_blank') link.target = '_blank'; }).observe(link, { attributeFilter: ['target'] });
+  });
+  await popup.click('#blank');
+  await expect.poll(() => popupIds(worker)).toHaveLength(2);
+  expect(await popups(worker)).toMatchObject([{ id, url: `${site}/popup.html` }, { url: `${site}/target` }]);
+  expect(await popup.getAttribute('#blank', 'target')).toBe('_blank');
+});
+
 test('OPEN-4: Enter on a target="_blank" link navigates the popup', async ({ page, site, worker }) => {
   const { popup } = await openLinkPopup(page, worker, `${site}/popup.html`);
   await popup.focus('#blank');

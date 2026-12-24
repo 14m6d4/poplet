@@ -49,11 +49,15 @@ window.addEventListener('click', (event) => {
   const link = linkIn(pathOf(event));
   if (!link) return;
   let target;
+  let triesLeft = 10;
   const keepInPopup = () => {
     if (link.hasAttribute('download') || !isWebUrl(linkUrl(link)) || !asksForNewTab(link)) return;
     // Without a URL this navigates nothing, and it gives null when the sandbox of the iframe forbids
     // navigating the top page. The link then keeps its target, and the sandbox decides about a new tab.
     if (window !== top && !window.open('', '_top')) return;
+    // A page that sets its own target back each time would keep this going forever. It gets its new tab,
+    // which becomes a link popup.
+    if (!triesLeft--) return observer.disconnect();
     target = link.getAttribute('target');
     link.setAttribute('target', '_top');
   };
