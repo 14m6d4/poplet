@@ -41,6 +41,34 @@ test('SET-1, OPEN-3, ACT-1, KEY-1: the documented defaults of toggling', () => {
   assert.deepEqual({ duplicatePage, promoteOnMaximize, hotkeyToggle }, { duplicatePage: false, promoteOnMaximize: true, hotkeyToggle: 'Alt+P' });
 });
 
+const defaultEngines = [
+  { name: 'Google', url: 'https://www.google.com/search?q=%s' },
+  { name: 'Google Translate', url: 'https://translate.google.com/?sl=auto&text=%s&op=translate' },
+];
+
+test('SET-1, ENG-1, OPEN-1, KEY-1: the documented defaults of searching, the context menu and the toolbar icon', () => {
+  const { engines, hotkeySearch, contextMenu, toolbarIcon } = readSettings({});
+  assert.deepEqual({ engines, hotkeySearch, contextMenu, toolbarIcon },
+    { engines: defaultEngines, hotkeySearch: 'Alt+S', contextMenu: true, toolbarIcon: 'options' });
+});
+
+test('SET-1, ENG-1: a list of engines is used as stored, in its order, also an empty one', () => {
+  const engines = [{ name: 'B', url: 'https://b.test/%s' }, { name: 'A', url: 'http://a.test/?q=%s' }];
+  assert.deepEqual(readSettings({ engines }).engines, engines);
+  assert.deepEqual(readSettings({ engines: [] }).engines, []);
+});
+
+test('SET-1, ENG-1: one bad engine makes the list fall back, and no other setting', () => {
+  const good = { name: 'A', url: 'https://a.test/%s' };
+  const bad = [null, 'A', {}, { name: '', url: good.url }, { name: 'A', url: 'https://a.test/' }, { name: 'A', url: 'file:///%s' }];
+  for (const engines of [...bad.map((engine) => [good, engine]), 'A', { 0: good }, null]) {
+    const settings = readSettings({ engines, toolbarIcon: 'search' });
+    assert.deepEqual(settings.engines, defaultEngines, JSON.stringify(engines));
+    assert.equal(settings.toolbarIcon, 'search');
+  }
+  assert.equal(readSettings({ toolbarIcon: 'popup' }).toolbarIcon, 'options');
+});
+
 test('KEY-1: a cleared hotkey stays cleared', () => {
   assert.equal(readSettings({ hotkeyToggle: '' }).hotkeyToggle, '');
 });

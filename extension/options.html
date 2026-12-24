@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <title>Poplet options</title>
   <link rel="stylesheet" href="options.css">
+  <script src="lib/url.js" defer></script>
   <script src="lib/settings.js" defer></script>
   <script src="lib/hotkey.js" defer></script>
   <script src="lib/state.js" defer></script>
@@ -24,7 +25,25 @@
             <option value="alt">Alt</option>
           </select>
         </label>
+        <label><input type="checkbox" name="contextMenu"> Context menu</label>
+        <label>Toolbar icon
+          <select name="toolbarIcon">
+            <option value="options">Opens the options</option>
+            <option value="page">Turns the page into a popup</option>
+            <option value="search">Searches the selected text</option>
+          </select>
+        </label>
         <label><input type="checkbox" name="duplicatePage"> Duplicate the page instead of moving its tab</label>
+      </section>
+      <section>
+        <h2>Engines</h2>
+        <p id="engine-help">Selected text is searched with the first engine, and the context menu offers each of them. Write %s in the URL where the text goes.</p>
+        <fieldset name="engines" aria-describedby="engine-help">
+          <legend>Engines</legend>
+          <ol id="engines"></ol>
+          <button type="button" value="add">Add engine</button>
+        </fieldset>
+        <p id="engine-message" role="status"></p>
       </section>
       <section>
         <h2>Popups</h2>
@@ -36,6 +55,12 @@
         <fieldset class="hotkey">
           <legend>Turn a page into a popup and back</legend>
           <label>Hotkey <input name="hotkeyToggle" readonly placeholder="None" aria-describedby="hotkey-help"></label>
+          <button type="button" value="clear">Clear</button>
+          <button type="button" value="reset">Reset</button>
+        </fieldset>
+        <fieldset class="hotkey">
+          <legend>Search the selected text</legend>
+          <label>Hotkey <input name="hotkeySearch" readonly placeholder="None" aria-describedby="hotkey-help"></label>
           <button type="button" value="clear">Clear</button>
           <button type="button" value="reset">Reset</button>
         </fieldset>
@@ -93,6 +118,18 @@
         <label><input type="checkbox" name="closeOnEsc"> Esc closes the focused popup</label>
       </section>
     </form>
+    <template id="engine">
+      <li>
+        <fieldset>
+          <legend></legend>
+          <label>Name <input class="name"></label>
+          <label>URL <input class="url" inputmode="url" spellcheck="false"></label>
+          <button type="button" value="up">Move up</button>
+          <button type="button" value="down">Move down</button>
+          <button type="button" value="remove">Remove</button>
+        </fieldset>
+      </li>
+    </template>
   </main>
 </body>
 </html>

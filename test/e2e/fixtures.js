@@ -181,12 +181,33 @@ function focusWindow(worker, id) {
   }, [id, !headed]);
 }
 
-// Clicks an item of the context menu, which no test can do by hand.
-function clickMenu(worker, menuItemId, windowId) {
-  return worker.evaluate(async ([item, id]) => {
+// Two engines that search the test site, so that no test asks a real one.
+function useEngines(worker, site, names = ['First', 'Second']) {
+  const engines = names.map((name) => ({ name, url: `${site}/${name.toLowerCase()}?q=%s` }));
+  return worker.evaluate((stored) => chrome.storage.sync.set({ engines: stored }), engines);
+}
+
+// What each popup searches for, and where: [['/first', 'words'], ...].
+async function searches(worker) {
+  return (await popups(worker)).map(({ url }) => [new URL(url).pathname, new URL(url).searchParams.get('q')]);
+}
+
+// Clicks an item of the context menu, which no test can do by hand. The info is what the browser tells
+// about the link, image or selection under the pointer.
+function clickMenu(worker, menuItemId, windowId, info = {}) {
+  return worker.evaluate(async ([item, id, about]) => {
     const [tab] = await chrome.tabs.query({ windowId: id, active: true });
-    chrome.contextMenus.onClicked.dispatch({ menuItemId: item }, tab);
-  }, [menuItemId, windowId]);
+    chrome.contextMenus.onClicked.dispatch({ menuItemId: item, ...about }, tab);
+  }, [menuItemId, windowId, info]);
+}
+
+// What the toolbar icon says on the active tab of the first window.
+async function icon(worker) {
+  const [{ id }] = await windows(worker);
+  return worker.evaluate(async (windowId) => {
+    const [tab] = await chrome.tabs.query({ windowId, active: true });
+    return { badge: await chrome.action.getBadgeText({ tabId: tab.id }), title: await chrome.action.getTitle({ tabId: tab.id }) };
+  }, id);
 }
 
 // Opens a link popup with a Shift+click in the page, waits until it is on record, and gives its
@@ -252,4 +273,4 @@ async function ready(page) {
   await session.detach();
 }
 
-module.exports = { test, expect, windows, popups, focusWindow, clickMenu, ready, openLinkPopup, newPopupId, popupIds, addFrame };
+module.exports = { test, expect, windows, popups, focusWindow, clickMenu, ready, openLinkPopup, newPopupId, popupIds, addFrame, useEngines, searches, icon };
