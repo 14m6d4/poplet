@@ -201,6 +201,15 @@ function clickMenu(worker, menuItemId, windowId, info = {}) {
   }, [menuItemId, windowId, info]);
 }
 
+// What the toolbar icon says on the active tab of the first window.
+async function icon(worker) {
+  const [{ id }] = await windows(worker);
+  return worker.evaluate(async (windowId) => {
+    const [tab] = await chrome.tabs.query({ windowId, active: true });
+    return { badge: await chrome.action.getBadgeText({ tabId: tab.id }), title: await chrome.action.getTitle({ tabId: tab.id }) };
+  }, id);
+}
+
 // Opens a link popup with a Shift+click in the page, waits until it is on record, and gives its
 // Playwright page and its window id.
 async function openLinkPopup(page, worker, url) {
@@ -264,4 +273,4 @@ async function ready(page) {
   await session.detach();
 }
 
-module.exports = { test, expect, windows, popups, focusWindow, clickMenu, ready, openLinkPopup, newPopupId, popupIds, addFrame, useEngines, searches };
+module.exports = { test, expect, windows, popups, focusWindow, clickMenu, ready, openLinkPopup, newPopupId, popupIds, addFrame, useEngines, searches, icon };
