@@ -1,9 +1,12 @@
-importScripts('lib/url.js', 'lib/settings.js', 'lib/state.js', 'lib/placement.js');
+importScripts('lib/url.js', 'lib/site.js', 'lib/settings.js', 'lib/state.js', 'lib/placement.js');
 
 // The browser stops this worker when it is idle: register every listener here at the top level,
 // and keep state in chrome.storage, never in a global.
 chrome.runtime.onMessage.addListener((message, sender) => {
   if (message.type === 'open' && isWebUrl(message.url)) openPopup({ url: message.url }, 'link', sender.tab, message.pointer);
+  if (message.type === 'search') search(message.text, sender.tab, 0, message.pointer);
+  // Frames of a tab have no other way to talk to each other.
+  if (['dragged', 'doubleTap'].includes(message.type)) chrome.tabs.sendMessage(sender.tab.id, message).catch(() => {});
   if (message.type === 'hotkeyToggle') toggle(sender.tab);
   if (message.type === 'hotkeySearch') search(message.text, sender.tab);
   if (message.type === 'hotkeyPin') togglePin(sender.tab);

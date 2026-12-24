@@ -237,8 +237,9 @@ async function openLinkPopup(page, worker, url) {
   await page.click('#opens-popup', { modifiers: ['Shift'] });
   const popup = await opened;
   await popup.waitForURL(url);
-  await ready(popup);
-  return { popup, id: await newPopupId(worker, before) };
+  const id = await newPopupId(worker, before);
+  await ready(popup, { inPopup: true });
+  return { popup, id };
 }
 
 // The id of the popup that came on record. It is not counted, because one that has just closed can still be in `before`.
@@ -264,6 +265,26 @@ async function addFrame(page, { origin = '', sandbox } = {}) {
   return frame;
 }
 
+// The point 8 px inside the top left of an element, where the mouse can press it.
+async function pointOn(locator) {
+  await locator.scrollIntoViewIfNeeded();
+  // Chromium drops input to a cross-origin iframe that moved within the last half second.
+  await locator.page().waitForTimeout(600);
+  const { x, y } = await locator.boundingBox();
+  return { x: x + 8, y: y + 8 };
+}
+
+// Where the links to /target of links.html are, that a trigger has to find.
+const linkPlaces = {
+  'an image inside a link': (page) => pointOn(page.locator('#linked-image')),
+  'an SVG link': (page) => pointOn(page.locator('#svg-link')),
+  'a link in open shadow DOM': (page) => pointOn(page.locator('#open-shadow-link')),
+  'a link in closed shadow DOM': (page) => pointOn(page.locator('#closed-shadow')),
+  'a link in an iframe': (page) => pointOn(page.frameLocator('#same-origin').locator('#link')),
+  'a link in a cross-origin iframe': (page) => pointOn(page.frameLocator('#cross-origin').locator('#link')),
+  'a link in a srcdoc iframe': (page) => pointOn(page.frameLocator('#srcdoc').locator('#link')),
+};
+
 // The window ids of Poplet's own popups.
 function popupIds(worker) {
   return worker.evaluate(async () => Object.keys((await chrome.storage.session.get({ popups: {} })).popups).map(Number));
@@ -271,7 +292,8 @@ function popupIds(worker) {
 
 // Waits until the content scripts of a loaded page have read the settings. Before that they leave every
 // key and click to the page, and only a test is fast enough to make one.
-async function ready(page) {
+// In a popup of Poplet they are also told where they are, a moment after the popup is on record.
+async function ready(page, { inPopup = false } = {}) {
   const session = await page.context().newCDPSession(page);
   const worlds = new Set();
   session.on('Runtime.executionContextCreated', ({ context }) => { if (context.name === 'Poplet') worlds.add(context.id); });
@@ -280,11 +302,11 @@ async function ready(page) {
   await session.send('Runtime.enable');
   await expect.poll(async () => {
     const answers = await Promise.all([...worlds].map((contextId) => session
-      .send('Runtime.evaluate', { contextId, expression: 'Boolean(settings)' })
+      .send('Runtime.evaluate', { contextId, expression: inPopup ? 'Boolean(settings && inPopup)' : 'Boolean(settings)' })
       .catch(() => undefined))); // the PDF viewer replaces the document, and its world with it
     return answers.every((answer) => answer?.result.value);
   }).toBe(true);
   await session.detach();
 }
 
-module.exports = { test, expect, windows, popups, focusWindow, clickMenu, ready, openLinkPopup, newPopupId, popupIds, addFrame, useEngines, searches, icon };
+module.exports = { test, expect, windows, popups, focusWindow, clickMenu, ready, openLinkPopup, newPopupId, popupIds, addFrame, pointOn, linkPlaces, useEngines, searches, icon };
