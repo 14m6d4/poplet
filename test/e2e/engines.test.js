@@ -82,6 +82,11 @@ test('ENG-1: an engine without a name, without %s or with a URL that is not HTTP
   await expect(message(options)).toHaveText('Engine 2 is not saved: its URL must start with http:// or https://.');
   expect(await stored(options)).toEqual(kept);
 
+  await urlOf(options, 2).fill('https://%s.example.com/');
+  await urlOf(options, 2).press('Tab');
+  await expect(message(options)).toHaveText('Engine 2 is not saved: its URL needs a valid address, such as https://example.com/, before %s.');
+  expect(await stored(options)).toEqual(kept);
+
   await nameOf(options, 2).fill(' ');
   await urlOf(options, 2).fill('https://example.com/%s');
   await urlOf(options, 2).press('Tab');
