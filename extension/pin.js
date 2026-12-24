@@ -3,6 +3,10 @@ const PIN = '📌';
 let pinned = false;
 // The title the page gave itself.
 let ownTitle = '';
+// The browser's PDF viewer titles the window itself and leaves document.title empty, so the service worker says
+// what that title is.
+const isPdf = document.contentType === 'application/pdf';
+let pdfTitle = '';
 // Holds the mark while the page has no title of its own.
 const standIn = document.createElement('title');
 let markedAt = -Infinity;
@@ -12,7 +16,7 @@ let markTimer;
 const withMark = (title) => (title.startsWith(PIN) ? title : `${PIN} ${title}`.trim());
 
 function readOwnTitle() {
-  const { title } = document;
+  const title = isPdf ? pdfTitle : document.title;
   if (title === ownTitle || title === withMark(ownTitle)) return;
   // The page can build on a title it read with our mark in it, or put that back later.
   // shortcut: a pin the page itself puts in a new title is lost on unpin, keep the marked titles if that matters.
@@ -42,7 +46,7 @@ function showPin(isPinned) {
   if (isPinned === pinned) return;
   pinned = isPinned;
   if (pinned) {
-    ownTitle = document.title;
+    ownTitle = isPdf ? pdfTitle : document.title;
     markTitle();
     document.addEventListener('DOMContentLoaded', markTitle);
     titleObserver.observe(document, { childList: true, characterData: true, subtree: true });
@@ -56,9 +60,21 @@ function showPin(isPinned) {
   }
 }
 
+function readPdfTitle(title) {
+  // Our own mark is reported too.
+  if (!isPdf || title.startsWith(PIN)) return;
+  pdfTitle = title;
+  if (!pinned) return;
+  // The viewer replaced the mark in the window but not in the document, where setting the same title again does nothing.
+  // Not textContent: that empties the title first, the window shows the address for it, and we would answer that forever.
+  standIn.text = PIN;
+  markTitle();
+}
+
 // ACT-2: the window shows the title of the top frame.
 if (window === top) {
   chrome.runtime.onMessage.addListener((message) => {
+    if (message.title) readPdfTitle(message.title);
     if (message.type === 'inPopup') showPin(Boolean(message.pinned));
   });
 }

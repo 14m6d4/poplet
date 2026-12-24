@@ -34,16 +34,23 @@ chrome.tabs.onCreated.addListener((tab) => {
 
 chrome.tabs.onAttached.addListener((tabId) => tellIfInPopup(tabId));
 
-chrome.tabs.onUpdated.addListener((tabId, { url }, tab) => {
+chrome.tabs.onUpdated.addListener((tabId, { url, title }, tab) => {
   if (url) rememberUrl(tab);
+  if (title) tellTitle(tab, title);
 });
 
 // Tells the frames of a tab whether they are in one of Poplet's popups, and whether that is pinned.
 async function tellIfInPopup(tabId, frames = {}) {
-  const { windowId } = await chrome.tabs.get(tabId);
+  const { windowId, title } = await chrome.tabs.get(tabId);
   const popup = (await getPopups())[windowId];
   // Without a page that listens, there is nobody to tell: a page that is still loading asks by itself.
-  await chrome.tabs.sendMessage(tabId, { type: 'inPopup', inPopup: Boolean(popup), pinned: popup?.pinned }, frames).catch(() => {});
+  await chrome.tabs.sendMessage(tabId, { type: 'inPopup', inPopup: Boolean(popup), pinned: popup?.pinned, title }, frames).catch(() => {});
+}
+
+// Tells the page of a pinned popup the title its window got, which a PDF cannot see.
+async function tellTitle({ id, windowId }, title) {
+  if (!(await getPopups())[windowId]?.pinned) return;
+  await chrome.tabs.sendMessage(id, { type: 'title', title }, { frameId: 0 }).catch(() => {});
 }
 
 // A tab that a popup opens in a normal window gives that window the focus, sometimes before its opener

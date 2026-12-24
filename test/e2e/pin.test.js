@@ -1,4 +1,4 @@
-const { test, expect, windows, popups, popupIds, focusWindow, ready, openLinkPopup } = require('./fixtures.js');
+const { test, expect, windows, popups, popupIds, focusWindow, clickMenu, ready, openLinkPopup } = require('./fixtures.js');
 
 let normalId;
 
@@ -151,6 +151,55 @@ test('ACT-2: an image has the mark too', async ({ page, site, worker }) => {
   await expectTitle(worker, id, '📌');
   await popup.keyboard.press('Alt+K');
   await expect.poll(() => popup.evaluate(() => document.title)).toBe('');
+});
+
+// The PDF viewer gives the window its title itself: document.title stays empty.
+test('ACT-2: the mark stays when the popup navigates to a PDF, reloads it or comes back to it', async ({ page, site, worker }) => {
+  const { popup, id } = await openPinned(page, worker, `${site}/one`, '/one');
+  await popup.goto(`${site}/titled.pdf`);
+  await expectTitle(worker, id, '📌 My paper');
+  await popup.reload();
+  await popup.waitForTimeout(1000); // the viewer sets its title again after the page has loaded
+  await expectTitle(worker, id, '📌 My paper');
+  await popup.goto(`${site}/plain.pdf`);
+  await expectTitle(worker, id, '📌 plain.pdf');
+  await popup.waitForTimeout(500);
+  // The mark is a change of the title too, and must not lead to another one.
+  expect(await worker.evaluate(async () => {
+    let changes = 0;
+    chrome.tabs.onUpdated.addListener((tabId, { title }) => { if (title) changes++; });
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    return changes;
+  })).toBe(0);
+  await popup.goBack();
+  await popup.waitForTimeout(1000);
+  await expectTitle(worker, id, '📌 My paper');
+  await clickMenu(worker, 'pin', id);
+  await expectTitle(worker, id, 'My paper');
+});
+
+test('ACT-2: a PDF keeps its name when it is pinned, and has its own title back after', async ({ page, site, worker }) => {
+  const { id } = await openLinkPopup(page, worker, `${site}/titled.pdf`);
+  await expectTitle(worker, id, 'My paper');
+  for (let round = 0; round < 2; round++) {
+    await clickMenu(worker, 'pin', id);
+    await expectTitle(worker, id, '📌 My paper');
+    await clickMenu(worker, 'pin', id);
+    await expectTitle(worker, id, 'My paper');
+  }
+});
+
+test('ACT-2, ACT-3: a pinned PDF comes back with the mark', async ({ page, site, worker }) => {
+  const { id } = await openLinkPopup(page, worker, `${site}/titled.pdf`);
+  await expectTitle(worker, id, 'My paper');
+  await clickMenu(worker, 'pin', id);
+  await expectTitle(worker, id, '📌 My paper');
+  await worker.evaluate((windowId) => chrome.windows.remove(windowId), id);
+  await expect.poll(() => popupIds(worker)).toEqual([]);
+  await page.keyboard.press('Alt+Z');
+  await expect.poll(() => popupIds(worker)).toHaveLength(1);
+  await page.waitForTimeout(1000);
+  await expectTitle(worker, (await popupIds(worker))[0], '📌 My paper');
 });
 
 test('ACT-2, ACT-1: a promoted popup has its own title back and a new popup of that tab is not pinned', async ({ page, site, worker }) => {
