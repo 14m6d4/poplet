@@ -20,6 +20,10 @@ window.addEventListener('click', (event) => {
   chrome.runtime.sendMessage({ type: 'open', url });
 }, true);
 
+function hasNoModifier(event) {
+  return !(event.shiftKey || event.ctrlKey || event.altKey || event.metaKey);
+}
+
 // True when the configured modifier is down and no other one is.
 function isModifierHeld(event) {
   return ['shift', 'ctrl', 'alt', 'meta'].every((key) => event[`${key}Key`] === (key === settings.modifier));
@@ -41,10 +45,14 @@ function pathOf(event) {
 
 // The URL a trigger opens for these elements, or undefined to leave them to the browser.
 function targetUrl(path) {
-  const link = path.find((node) => node instanceof Element && node.matches(':any-link'));
+  const link = linkIn(path);
   const image = path[0] instanceof HTMLImageElement ? path[0].currentSrc : undefined;
   const url = link ? linkUrl(link) : image;
   return isWebUrl(url) ? url : undefined;
+}
+
+function linkIn(path) {
+  return path.find((node) => node instanceof Element && node.matches(':any-link'));
 }
 
 function linkUrl(link) {

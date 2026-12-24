@@ -108,3 +108,87 @@ test('OPEN-4: a trigger in a popup opens another popup, with the first one as it
   await expect.poll(async () => (await popups(worker)).map(({ url }) => url)).toEqual([`${site}/links.html`, `${site}/target`]);
   await expect.poll(() => worker.evaluate(async () => Object.values((await chrome.storage.session.get('popups')).popups).map((popup) => popup.sourceWindowId))).toEqual([normalId, id]);
 });
+
+for (const [name, find] of Object.entries({
+  'a link': (popup) => popup.locator('#plain'),
+  'a target="_blank" link': (popup) => popup.locator('#blank'),
+  'a link that gets target="_blank" from <base>': (popup) => popup.locator('#base'),
+  'a target="_blank" link that stops the event': (popup) => popup.locator('#stopped'),
+  'a target="_blank" SVG link': (popup) => popup.locator('#svg'),
+  'a target="_blank" link in closed shadow DOM': (popup) => popup.locator('#shadow'),
+  'a target="_blank" link in an iframe': (popup) => popup.frameLocator('#frame').locator('#link'),
+  'a target="_blank" link in a sandboxed iframe': (popup) => popup.frameLocator('#sandboxed').locator('#link'),
+})) {
+  test(`OPEN-4: a plain click on ${name} navigates the popup`, async ({ page, site, worker }) => {
+    const { popup, id } = await openLinkPopup(page, worker, `${site}/popup.html`);
+    await find(popup).click({ position: { x: 10, y: 8 } });
+    await popup.waitForURL(`${site}/target`);
+    await page.waitForTimeout(300);
+    expect(await windows(worker)).toMatchObject([{ id: normalId }, { id, url: `${site}/target` }]);
+    expect(await tabsOf(worker, normalId)).toHaveLength(1);
+  });
+}
+
+test('OPEN-4: Enter on a target="_blank" link navigates the popup', async ({ page, site, worker }) => {
+  const { popup } = await openLinkPopup(page, worker, `${site}/popup.html`);
+  await popup.focus('#blank');
+  await popup.keyboard.press('Enter');
+  await popup.waitForURL(`${site}/target`);
+  expect(await windows(worker)).toHaveLength(2);
+});
+
+test('OPEN-4: a click the page handles itself does not navigate the popup', async ({ page, site, worker }) => {
+  const { popup } = await openLinkPopup(page, worker, `${site}/popup.html`);
+  await popup.click('#handled');
+  await expect(popup).toHaveTitle('handled');
+  await page.waitForTimeout(300);
+  expect(popup.url()).toBe(`${site}/popup.html`);
+  expect(await popup.getAttribute('#handled', 'target')).toBe('_blank');
+  expect(await tabsOf(worker, normalId)).toHaveLength(1);
+});
+
+test('OPEN-4: links keep navigating the popup after it went to another page and back', async ({ page, site, worker }) => {
+  const { popup } = await openLinkPopup(page, worker, `${site}/one`);
+  await popup.goto(`${site.replace('localhost', '127.0.0.1')}/popup.html`);
+  await popup.click('#blank');
+  await popup.waitForURL(/target$/);
+  await popup.goBack();
+  await popup.click('#blank');
+  await popup.waitForURL(/target$/);
+  expect(await windows(worker)).toHaveLength(2);
+});
+
+test('OPEN-4: links navigate a popup that was made from a tab', async ({ context, page, site, worker }) => {
+  const { popup } = await openLinkPopup(page, worker, `${site}/one`);
+  const opened = context.waitForEvent('page');
+  await popup.evaluate(() => { window.open('/popup.html'); });
+  const child = await opened;
+  await expect.poll(() => popupIds(worker)).toHaveLength(2);
+  await child.click('#blank');
+  await child.waitForURL(`${site}/target`);
+  expect(await windows(worker)).toHaveLength(3);
+});
+
+test('OPEN-4: a page that left a popup without reloading opens tabs again', async ({ context, page, site, worker }) => {
+  const { popup, id } = await openLinkPopup(page, worker, `${site}/popup.html`);
+  await worker.evaluate(async ([from, to]) => {
+    const [tab] = await chrome.tabs.query({ windowId: from });
+    await chrome.tabs.move(tab.id, { windowId: to, index: -1 });
+    await chrome.tabs.update(tab.id, { active: true });
+  }, [id, normalId]);
+  await expect.poll(() => popups(worker)).toEqual([]);
+  await popup.click('#blank');
+  await expect.poll(() => tabsOf(worker, normalId)).toMatchObject([{}, { url: `${site}/popup.html` }, { url: `${site}/target` }]);
+});
+
+test('OPEN-4, CLOSE-4: target="_blank" opens a tab from a normal window and from a foreign popup', async ({ context, page, site, worker }) => {
+  await page.goto(`${site}/popup.html`);
+  await page.click('#blank');
+  await expect.poll(() => tabsOf(worker, normalId)).toHaveLength(2);
+  const opened = context.waitForEvent('page');
+  await page.evaluate(() => { window.open('/popup.html', '', 'width=500,height=600'); });
+  const foreign = await opened;
+  await foreign.click('#blank');
+  await expect.poll(() => tabsOf(worker, normalId)).toHaveLength(3);
+  expect(foreign.url()).toBe(`${site}/popup.html`);
+});
