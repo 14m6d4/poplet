@@ -105,7 +105,7 @@ const test = base.extend({
 // Every browser window with the URL it shows. Any page of the extension can stand in for the worker.
 function windows(worker) {
   return worker.evaluate(async () => (await chrome.windows.getAll({ populate: true }))
-    .map(({ id, type, incognito, left, top, width, height, tabs }) => ({ id, type, incognito, left, top, width, height, url: tabs[0].pendingUrl || tabs[0].url })));
+    .map(({ id, type, incognito, left, top, width, height, tabs }) => ({ id, type, incognito, left, top, width, height, url: tabs[0]?.pendingUrl || tabs[0]?.url })));
 }
 
 async function popups(worker) {

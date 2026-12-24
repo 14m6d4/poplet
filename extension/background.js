@@ -6,6 +6,8 @@ const DEFAULT_SIZE = { width: 900, height: 900 };
 // and keep state in chrome.storage, never in a global.
 chrome.runtime.onMessage.addListener((message, sender) => {
   if (message.type === 'open' && isWebUrl(message.url)) openPopup({ url: message.url }, 'link', sender.tab);
+  if (message.type === 'inPopup?') tellIfInPopup(sender.tab.id, { documentId: sender.documentId });
+  if (message.type === 'navigate' && isWebUrl(message.url) && !sender.tab.pendingUrl) chrome.tabs.update(sender.tab.id, { url: message.url });
 });
 
 chrome.windows.onRemoved.addListener((windowId) => {
@@ -20,6 +22,16 @@ chrome.tabs.onCreated.addListener((tab) => {
   const createdAt = Date.now();
   inOrder(() => onTabCreated(tab, createdAt));
 });
+
+chrome.tabs.onAttached.addListener((tabId) => tellIfInPopup(tabId));
+
+// Tells the frames of a tab whether they are in one of Poplet's popups.
+async function tellIfInPopup(tabId, frames = {}) {
+  const { windowId } = await chrome.tabs.get(tabId);
+  const inPopup = windowId in await getPopups();
+  // Without a page that listens, there is nobody to tell: a page that is still loading asks by itself.
+  await chrome.tabs.sendMessage(tabId, { type: 'inPopup', inPopup }, frames).catch(() => {});
+}
 
 // A tab that a popup opens in a normal window gives that window the focus, sometimes before its opener
 // has been looked up. One lock for both events makes the focus wait for the tab.
@@ -89,4 +101,5 @@ async function openPopup(content, kind, sourceTab) {
     ...centreIn(displayOf(displays, source).workArea, DEFAULT_SIZE),
   });
   await updatePopups((popups) => ({ ...popups, [popup.id]: { kind, sourceWindowId: source.id } }));
+  await tellIfInPopup(popup.tabs[0].id);
 }

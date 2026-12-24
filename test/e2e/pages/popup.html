@@ -1,0 +1,16 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Popup</title>
+<base target="_blank">
+<p><a id="plain" href="/target" target="_self">Plain</a></p>
+<p><a id="blank" href="/target" target="_blank" rel="noopener">Blank</a></p>
+<p><a id="base" href="/target">Blank through base</a></p>
+<p><a id="stopped" href="/target" target="_blank" onclick="event.stopPropagation()">Blank, stops the event</a></p>
+<p><a id="handled" href="/target" target="_blank" onclick="event.preventDefault(); document.title = 'handled'">Blank, handled by the page</a></p>
+<p><svg width="80" height="30"><a href="/target" target="_blank"><text id="svg" y="20">SVG</text></a></svg></p>
+<p id="shadow"></p>
+<iframe id="frame" height="60" srcdoc="<a id='link' href='/target' target='_blank'>Frame</a>"></iframe>
+<iframe id="sandboxed" height="60" sandbox="allow-popups" srcdoc="<a id='link' href='/target' target='_blank'>Sandboxed</a>"></iframe>
+<script>
+  document.getElementById('shadow').attachShadow({ mode: 'closed' }).innerHTML = '<a href="/target" target="_blank">Shadow</a>';
+</script>
