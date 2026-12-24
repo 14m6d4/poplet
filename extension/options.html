@@ -5,6 +5,7 @@
   <title>Poplet options</title>
   <link rel="stylesheet" href="options.css">
   <script src="lib/settings.js" defer></script>
+  <script src="lib/state.js" defer></script>
   <script src="options.js" defer></script>
 </head>
 <body>
@@ -22,6 +23,38 @@
             <option value="alt">Alt</option>
           </select>
         </label>
+      </section>
+      <section>
+        <h2>Position and size</h2>
+        <label>Position
+          <select name="position">
+            <option value="pointer">Near the pointer</option>
+            <option value="centre">Centre</option>
+            <option value="top">Top edge</option>
+            <option value="bottom">Bottom edge</option>
+            <option value="left">Left edge</option>
+            <option value="right">Right edge</option>
+            <option value="top-left">Top left corner</option>
+            <option value="top-right">Top right corner</option>
+            <option value="bottom-left">Bottom left corner</option>
+            <option value="bottom-right">Bottom right corner</option>
+          </select>
+        </label>
+        <label>Remember size
+          <select name="rememberSize">
+            <option value="site">Per site</option>
+            <option value="one">One size</option>
+            <option value="off">Off</option>
+          </select>
+        </label>
+        <button type="button" id="clear-sizes">Clear remembered sizes</button> <output id="sizes-cleared"></output>
+        <label>Default width <input type="number" name="defaultWidth" min="200" required></label>
+        <label>Default height <input type="number" name="defaultHeight" min="200" required></label>
+      </section>
+      <section>
+        <h2>Source page</h2>
+        <label><input type="checkbox" name="dim"> Dim the source page</label>
+        <label>Dimming (%) <input type="number" name="dimAmount" min="0" max="100" required></label>
       </section>
     </form>
   </main>

@@ -65,7 +65,7 @@ Each requirement has an ID. Tickets, tests and commits refer to it.
 
 ### Placement and size
 
-**POS-1 Position.** Near the pointer (default), centre, or one of the edges and corners.
+**POS-1 Position.** Near the pointer (default), centre, or one of the edges and corners. Near the pointer means centre when there is no pointer position.
 
 - The popup opens on the display the pointer is on, or the source window's display if there is no pointer position. Displays left of or above the primary have negative coordinates.
 - The popup is always fully inside that display's work area, shrunk if it is larger.
@@ -76,7 +76,7 @@ Each requirement has an ID. Tickets, tests and commits refer to it.
 - `Per site` (default): resizing a popup saves the size for the hostname it is showing. A hostname with no saved size uses the default size.
 - `One size`: resizing any popup replaces the default size.
 - `Off`: resizing saves nothing.
-- Maximizing, minimizing or snapping to the full height of the work area is not a resize.
+- Maximizing, minimizing or snapping to the full height of the work area is not a resize. A popup that already had the full height can still get a new width.
 - Per-site sizes stay on the device, are never saved from incognito, and can be cleared with one button.
 
 ### Closing

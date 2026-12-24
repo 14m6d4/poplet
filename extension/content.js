@@ -17,7 +17,9 @@ window.addEventListener('click', (event) => {
   if (!url) return;
   event.preventDefault();
   event.stopImmediatePropagation();
-  chrome.runtime.sendMessage({ type: 'open', url });
+  // A click made with the keyboard has detail 0 and claims to be at 0, 0.
+  const pointer = event.detail ? { x: event.screenX, y: event.screenY } : undefined;
+  chrome.runtime.sendMessage({ type: 'open', url, pointer });
 }, true);
 
 // True when the configured modifier is down and no other one is.
