@@ -132,7 +132,7 @@ test('ACT-4: a source page that is reloaded or left is not dark', async ({ page,
   await page.goto(`${site}/frame.html`);
   await expectShade(page, white);
   for (const popup of await popups(worker)) await worker.evaluate((id) => chrome.windows.remove(id), popup.id);
-  await page.evaluate(() => { history.back(); });
+  await page.evaluate(() => { setTimeout(() => history.back()); });
   await expect.poll(() => page.title()).toBe('Links');
   await expectShade(page, white);
 });

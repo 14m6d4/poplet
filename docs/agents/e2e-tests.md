@@ -15,6 +15,7 @@ The tests act faster than a user can, so a step has to wait for the state it nee
 - **Find a new popup** by its id with `newPopupId`. A count can still include one that has just closed.
 - **Before `stopWorker`**, wait until the popup is on record (`popupIds`).
 - **After `stopWorker`**, an evaluate can run before the browser events that started the worker. Wait for the effect of the event first.
+- **Navigate from `evaluate`** inside a `setTimeout`: `evaluate(() => { setTimeout(() => history.back()); })`. Otherwise the page can be gone before the call has answered.
 - **A tab opened by a script** has no address for its first milliseconds.
 
 ## Focus

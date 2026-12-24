@@ -428,7 +428,7 @@ test('OPEN-4: links keep navigating the popup after it went to another page and 
   await popup.click('#blank');
   await popup.waitForURL(/target$/);
   // Not goBack(): it waits for a load that a page from the back/forward cache does not have.
-  await popup.evaluate(() => { history.back(); });
+  await popup.evaluate(() => { setTimeout(() => history.back()); });
   await expect(popup).toHaveTitle('Popup');
   await popup.waitForTimeout(300); // the page asks again whether it is in a popup
   await popup.click('#blank');
