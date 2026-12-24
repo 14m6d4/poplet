@@ -114,11 +114,16 @@ chrome.windows.onBoundsChanged.addListener(async ({ id }) => {
   if (tab) promote(tab);
 });
 
-chrome.contextMenus.onClicked.addListener(async ({ menuItemId, linkUrl, srcUrl, selectionText, frameId = 0 }, tab) => {
+chrome.contextMenus.onClicked.addListener(async ({ menuItemId, linkUrl, srcUrl, selectionText, frameId = 0 }, clickedTab) => {
+  // A click inside a PDF viewer can come without a real tab. It was in the tab in front.
+  const hasTab = clickedTab?.id >= 0;
+  const tab = hasTab ? clickedTab : (await chrome.tabs.query({ active: true, lastFocusedWindow: true }))[0];
   if (menuItemId === 'openPage') return openPage(tab);
   if (menuItemId === 'promote') return promote(tab);
-  // A page without content scripts, such as the PDF viewer, has no pointer position to give.
-  const pointer = await chrome.tabs.sendMessage(tab.id, { type: 'menuPointer?' }, { frameId }).catch(() => undefined);
+  // A page without content scripts has no pointer position to give, and the page around a PDF viewer an old one.
+  const pointer = hasTab
+    ? await chrome.tabs.sendMessage(tab.id, { type: 'menuPointer?' }, { frameId }).catch(() => undefined)
+    : undefined;
   // OPEN-2: an image inside a link opens the link.
   const url = linkUrl ?? srcUrl;
   if (menuItemId === 'openTarget' && isWebUrl(url)) openPopup({ url }, 'link', tab, pointer);
