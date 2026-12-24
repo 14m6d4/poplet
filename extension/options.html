@@ -5,6 +5,7 @@
   <title>Poplet options</title>
   <link rel="stylesheet" href="options.css">
   <script src="lib/settings.js" defer></script>
+  <script src="lib/hotkey.js" defer></script>
   <script src="options.js" defer></script>
 </head>
 <body>
@@ -27,6 +28,18 @@
       <section>
         <h2>Popups</h2>
         <label><input type="checkbox" name="promoteOnMaximize"> Maximizing a popup turns it into a tab</label>
+      </section>
+      <section>
+        <h2>Hotkeys</h2>
+        <p id="hotkey-help">To change a hotkey, select its field and press the new combination.</p>
+        <fieldset class="hotkey">
+          <legend>Turn a page into a popup and back</legend>
+          <label>Hotkey <input name="hotkeyToggle" readonly placeholder="None" aria-describedby="hotkey-help"></label>
+          <button type="button" value="clear">Clear</button>
+          <button type="button" value="reset">Reset</button>
+        </fieldset>
+        <p id="hotkey-message" role="status"></p>
+        <p>Hotkeys do not work on browser pages, in extension stores, or while the address bar has focus. Use the context menu or the toolbar icon there.</p>
       </section>
     </form>
   </main>
