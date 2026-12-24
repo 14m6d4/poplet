@@ -97,7 +97,7 @@ Auto-close as a whole is an option, default on. Focus events caused by opening a
 
 ### Popup actions
 
-**ACT-1 Promote.** Turns a popup into a normal tab, keeping page state. Available by the toggle hotkey, the popup's context menu, and maximizing the popup (option, default on). The tab goes to the source window if it is still open, otherwise the last focused normal window, otherwise a new window, and becomes active.
+**ACT-1 Promote.** Turns a popup into a normal tab, keeping page state. Available by the toggle hotkey, the popup's context menu, and maximizing the popup (option, default on). The tab goes to the source window if it is still open, otherwise the last focused normal window, otherwise a new window, and becomes active. An incognito tab only goes to incognito windows.
 
 **ACT-2 Pin.** Toggles by hotkey or the popup's context menu. A pinned popup shows 📌 at the start of its window title, and keeps it when the page changes its title or navigates.
 
@@ -117,7 +117,7 @@ Auto-close as a whole is an option, default on. Focus events caused by opening a
 | Reopen last closed popup | Alt+Z |
 
 - The options page records a hotkey by pressing it, and can clear one or reset it to default.
-- A hotkey needs Ctrl, Alt or Meta, or is a function key. AltGr combinations are not matched, so typing special characters keeps working.
+- A hotkey needs Ctrl, Alt or Meta, or is a function key. AltGr combinations are not matched, so typing special characters keeps working. Windows reports AltGr as Ctrl+Alt, so a hotkey cannot have both.
 - The same combination cannot be assigned twice; the options page names the conflict.
 - Pin, and the popup half of the toggle, only act on Poplet's own popups.
 - The options page states where hotkeys cannot work: browser pages, the extension stores, and while the address bar has focus. The context menu and toolbar icon are the way in there.

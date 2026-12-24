@@ -139,12 +139,19 @@ const test = base.extend({
       }
     });
   },
+
+  // A link popup opened from an incognito window. Use the options page instead of the worker with it.
+  incognitoPopup: async ({ clickInIncognito, options }, use) => {
+    await clickInIncognito();
+    await expect.poll(() => options.evaluate(async () => Object.keys((await chrome.storage.session.get('popups')).popups ?? {}))).toHaveLength(1);
+    await use((await popups(options))[0]);
+  },
 });
 
-// Every browser window with the URL it shows. Any page of the extension can stand in for the worker.
+// Every browser window with the URL it shows, which is none while its tab is being moved. Any page of the extension can stand in for the worker.
 function windows(worker) {
   return worker.evaluate(async () => (await chrome.windows.getAll({ populate: true }))
-    .map(({ id, type, incognito, left, top, width, height, tabs }) => ({ id, type, incognito, left, top, width, height, url: tabs[0].pendingUrl || tabs[0].url })));
+    .map(({ id, type, incognito, left, top, width, height, tabs }) => ({ id, type, incognito, left, top, width, height, url: tabs[0]?.pendingUrl || tabs[0]?.url })));
 }
 
 async function popups(worker) {
