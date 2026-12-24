@@ -54,7 +54,7 @@ window.addEventListener('click', (event) => {
 
 // Esc ends a drag in the same way as a drop on nothing: with dragend and the dropEffect 'none'. So Poplet takes the
 // drops that nothing on the page takes, because only a real drop gives a drop event.
-// The browser shows a drag to no frame of another site than the one it began in.
+// The browser shows a drag to no frame of another origin than the one it began in.
 
 // What is being dragged from a frame of this tab, and where on the screen the drag began.
 let dragged;
@@ -119,7 +119,7 @@ window.addEventListener('dragover', () => {
 }, true);
 
 function takeDrop(event) {
-  if (!dragged || event.defaultPrevented || distance(dragged, event) < 50) return;
+  if (!dragged || !mayTrigger('drag', event) || event.defaultPrevented || distance(dragged, event) < 50) return;
   // The browser itself drops into text fields.
   if (pathOf(event)[0].matches?.(':read-write')) return;
   event.preventDefault();
