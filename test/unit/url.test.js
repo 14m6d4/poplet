@@ -37,6 +37,9 @@ test('ENG-1: an engine without a name, without %s or with a URL that is not HTTP
   for (const url of ['ftp://example.com/%s', 'javascript:alert("%s")', 'example.com/?q=%s', '%s']) {
     assert.match(engineError({ name: 'Example', url }), /http:.. or https:../, url);
   }
+  for (const url of ['https://%s.example.com/', 'HTTPS://%s', 'https://two words.example.com/%s', 'http://example.com:%s/']) {
+    assert.match(engineError({ name: 'Example', url }), /needs a valid address/, url);
+  }
   for (const engine of [{}, { name: 5, url: template }, { name: 'Example', url: 5 }]) {
     assert.equal(typeof engineError(engine), 'string', JSON.stringify(engine));
   }

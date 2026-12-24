@@ -22,7 +22,10 @@ function engineUrl(template, text) {
 function engineError({ name, url }) {
   if (typeof name !== 'string' || !name.trim()) return 'it needs a name';
   if (typeof url !== 'string' || !url.includes('%s')) return 'its URL needs %s where the text goes';
-  if (!isWebUrl(url)) return 'its URL must start with http:// or https://';
+  if (isWebUrl(url)) return undefined;
+  return /^https?:\/\//i.test(url)
+    ? 'its URL needs a valid address, such as https://example.com/, before %s'
+    : 'its URL must start with http:// or https://';
 }
 
 if (typeof module === 'object') module.exports = { engineError, engineUrl, hostnameOf, isSearchable, isWebUrl };
