@@ -1,4 +1,4 @@
-const { test, expect, windows, popups, focusWindow, openLinkPopup, popupIds } = require('./fixtures.js');
+const { test, expect, windows, popups, focusWindow, openLinkPopup, popupIds, addFrame } = require('./fixtures.js');
 
 let normalId;
 
@@ -117,8 +117,6 @@ for (const [name, find] of Object.entries({
   'a target="_blank" link that stops the event': (popup) => popup.locator('#stopped'),
   'a target="_blank" SVG link': (popup) => popup.locator('#svg'),
   'a target="_blank" link in closed shadow DOM': (popup) => popup.locator('#shadow'),
-  'a target="_blank" link in an iframe': (popup) => popup.frameLocator('#frame').locator('#link'),
-  'a target="_blank" link in a sandboxed iframe': (popup) => popup.frameLocator('#sandboxed').locator('#link'),
 })) {
   test(`OPEN-4: a plain click on ${name} navigates the popup`, async ({ page, site, worker }) => {
     const { popup, id } = await openLinkPopup(page, worker, `${site}/popup.html`);
@@ -129,6 +127,42 @@ for (const [name, find] of Object.entries({
     expect(await tabsOf(worker, normalId)).toHaveLength(1);
   });
 }
+
+for (const [name, options] of Object.entries({
+  'an iframe': () => ({}),
+  'a cross-origin iframe': (site) => ({ origin: site.replace('localhost', '127.0.0.1') }),
+  'a sandboxed iframe that may navigate the top page': () => ({ sandbox: 'allow-popups allow-top-navigation' }),
+  'a sandboxed iframe that may navigate the top page on a click': () => ({ sandbox: 'allow-top-navigation-by-user-activation' }),
+})) {
+  test(`OPEN-4: a target="_blank" link in ${name} navigates the popup, once`, async ({ page, site, worker }) => {
+    const { popup, id } = await openLinkPopup(page, worker, `${site}/popup.html`);
+    const frame = await addFrame(popup, options(site));
+    const requests = [];
+    popup.on('request', (request) => { if (request.url().endsWith('/target')) requests.push(request.url()); });
+    await frame.locator('#blank').click();
+    await popup.waitForURL(/\/target$/);
+    await page.waitForTimeout(300);
+    expect(requests).toHaveLength(1);
+    expect(await windows(worker)).toMatchObject([{ id: normalId }, { id, url: expect.stringMatching(/\/target$/) }]);
+    expect(await tabsOf(worker, normalId)).toHaveLength(1);
+  });
+}
+
+test('OPEN-4: a target="_blank" link in a sandboxed iframe that may only open tabs opens a link popup', async ({ page, site, worker }) => {
+  const { popup, id } = await openLinkPopup(page, worker, `${site}/popup.html`);
+  await (await addFrame(popup, { sandbox: 'allow-popups' })).locator('#blank').click();
+  await expect.poll(() => popupIds(worker)).toHaveLength(2);
+  expect(await popups(worker)).toMatchObject([{ id, url: `${site}/popup.html` }, { url: `${site}/target` }]);
+  expect(await tabsOf(worker, normalId)).toHaveLength(1);
+});
+
+test('OPEN-4: a target="_blank" link in an iframe whose sandbox forbids both does nothing', async ({ page, site, worker }) => {
+  const { popup, id } = await openLinkPopup(page, worker, `${site}/popup.html`);
+  await (await addFrame(popup, { sandbox: '' })).locator('#blank').click();
+  await page.waitForTimeout(300);
+  expect(await windows(worker)).toMatchObject([{ id: normalId }, { id, url: `${site}/popup.html` }]);
+  expect(await tabsOf(worker, normalId)).toHaveLength(1);
+});
 
 test('OPEN-4: Enter on a target="_blank" link navigates the popup', async ({ page, site, worker }) => {
   const { popup } = await openLinkPopup(page, worker, `${site}/popup.html`);
@@ -145,6 +179,20 @@ test('OPEN-4: a click the page handles itself does not navigate the popup', asyn
   await page.waitForTimeout(300);
   expect(popup.url()).toBe(`${site}/popup.html`);
   expect(await popup.getAttribute('#handled', 'target')).toBe('_blank');
+  expect(await tabsOf(worker, normalId)).toHaveLength(1);
+});
+
+test('OPEN-4: a click that a page in a cross-origin iframe handles itself does not navigate the popup', async ({ page, site, worker }) => {
+  const { popup } = await openLinkPopup(page, worker, `${site}/popup.html`);
+  await popup.evaluate(() => { window.stillHere = true; });
+  const link = (await addFrame(popup, { origin: site.replace('localhost', '127.0.0.1') })).locator('#blank');
+  await link.evaluate((link) => {
+    link.addEventListener('click', (event) => { event.preventDefault(); link.textContent = 'handled'; });
+  });
+  await link.click();
+  await expect(link).toHaveText('handled');
+  await page.waitForTimeout(300);
+  expect(await popup.evaluate(() => window.stillHere)).toBe(true);
   expect(await tabsOf(worker, normalId)).toHaveLength(1);
 });
 

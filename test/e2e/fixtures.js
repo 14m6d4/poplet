@@ -138,9 +138,25 @@ async function openLinkPopup(page, worker, url) {
   return { popup, id: (await popupIds(worker)).find((id) => !before.includes(id)) };
 }
 
+// Adds an iframe that shows frame.html to a page and gives its content. Playwright now and then waits
+// forever for an iframe that is there when a popup opens, so popup.html has none.
+async function addFrame(page, { origin = '', sandbox } = {}) {
+  await page.evaluate(([src, flags]) => {
+    const frame = document.createElement('iframe');
+    if (flags !== undefined) frame.setAttribute('sandbox', flags);
+    frame.src = src;
+    document.body.prepend(frame);
+  }, [`${origin}/frame.html`, sandbox]);
+  const frame = page.frameLocator('iframe');
+  await frame.locator('#blank').waitFor();
+  // Chromium drops input to a cross-origin iframe that moved within the last half second.
+  await page.waitForTimeout(600);
+  return frame;
+}
+
 // The window ids of Poplet's own popups.
 function popupIds(worker) {
   return worker.evaluate(async () => Object.keys((await chrome.storage.session.get({ popups: {} })).popups).map(Number));
 }
 
-module.exports = { test, expect, windows, popups, focusWindow, openLinkPopup, popupIds };
+module.exports = { test, expect, windows, popups, focusWindow, openLinkPopup, popupIds, addFrame };
