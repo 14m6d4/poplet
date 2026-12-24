@@ -141,7 +141,7 @@ test('ACT-2: the mark stays when the popup navigates, also to a page whose title
   // Unpinned here, so also when the browser shows the earlier page again as it was.
   await popup.keyboard.press('Alt+K');
   await expectTitle(worker, id, 'Pushed');
-  await popup.evaluate(() => { history.go(-2); });
+  await popup.evaluate(() => { setTimeout(() => history.go(-2)); });
   await expectTitle(worker, id, '/two');
 });
 
