@@ -125,6 +125,22 @@ test('POS-1, OPEN-1: a popup from the context menu opens next to where the menu 
   await expect.poll(() => popups(worker)).toMatchObject([{ left: x + 10, top: Math.min(y, 180) }]);
 });
 
+// Edge shows a PDF in a guest of its own, and the browser gives a click in there no real tab.
+for (const [name, noTab] of [['a tab without an id', { id: -1, windowId: -1, incognito: false }], ['no tab', undefined]]) {
+  test(`OPEN-1, POS-1: the context menu opens links and searches from a PDF viewer, where a click has ${name}`, async ({ page, site, worker }) => {
+    await useEngines(worker, site);
+    const [source] = await windows(worker);
+    await focusWindow(worker, source.id);
+    const click = (info) => worker.evaluate(([about, tab]) => chrome.contextMenus.onClicked.dispatch(about, tab), [info, noTab]);
+    // The page around the viewer remembers an earlier menu, which is not where this one was.
+    await page.mouse.click(5, 5, { button: 'right' });
+    await click({ menuItemId: 'openTarget', linkUrl: `${site}/target` });
+    await expect.poll(() => popups(worker)).toMatchObject([{ url: `${site}/target`, left: 510, top: 90 }]);
+    await click({ menuItemId: 'engine-1', selectionText: 'words' });
+    await expect.poll(async () => (await popups(worker)).map(({ url }) => url).sort()).toEqual([`${site}/second?q=words`, `${site}/target`]);
+  });
+}
+
 test('OPEN-2: the context menu leaves a target that is not HTTP(S) alone', async ({ page, worker, site }) => {
   const [source] = await windows(worker);
   await clickMenu(worker, 'openTarget', source.id, { linkUrl: 'mailto:someone@example.com', srcUrl: `${site}/image.svg` });
