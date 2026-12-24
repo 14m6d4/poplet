@@ -155,7 +155,18 @@ Checked in headless Edge with a throwaway extension on 2026-12-24:
 - `windows.onBoundsChanged` fires for a popup on resize and on maximize.
 - Left alone, `window.open` and a `target="_blank"` link in a popup open a foreground tab in the normal window. Its `openerTabId` is the popup's tab, and it can be moved into a new popup, so OPEN-4 is feasible.
 
-Not verified: whether the normal window gets focus before that tab can be moved. If it does, auto-close must not act on it. Headless mode does not report focus reliably, so check this with a visible browser window early.
+Checked in a visible Edge 159.0.4402.55 window with a temporary profile on 2026-12-24. `window.open` and `target="_blank"` were each repeated 20 times, 10 of them moving the tab into a new popup:
+
+- The normal window does get focus before the tab can be moved. The order was the same every time:
+  1. `tabs.onCreated` and `tabs.onActivated` in the normal window.
+  2. `windows.onFocusChanged` for the normal window, 5 to 22 ms later. A `WINDOW_ID_NONE` comes just before it (`window.open`) or about 20 ms after it (`target="_blank"`).
+  3. If the tab is moved: `windows.onCreated` for the new popup (60 to 150 ms), `tabs.onDetached`, `tabs.onAttached`, then focus on the new popup (100 to 210 ms).
+- Exception: in one run the normal window already had focus when the page opened the tab, so no focus event for it followed.
+- Middle click and Ctrl+click in a popup open a background tab (`active: false`) and also bring the normal window to the front, 8 to 19 ms after `tabs.onCreated`. Ctrl+Shift+click opens a foreground tab and gives the same events as `window.open`.
+- `openerTabId` is missing from the tab that `tabs.onCreated` delivers. `tabs.get` on the same tab right afterwards returns it.
+- A focus change made on purpose comes alone, with no `tabs.onCreated` before it.
+
+So auto-close recognises the focus change that a popup's new tab causes by the event before it: when a tab is created whose opener is in a popup, the next focus on a normal window within one second is not the user going back, and closes nothing. That holds for background tabs too. Read the opener with `tabs.get`, and make the focus handler wait for that lookup, because the focus event can arrive before it finishes.
 
 ## Testing
 
