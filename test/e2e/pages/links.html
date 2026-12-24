@@ -20,9 +20,11 @@
 <iframe id="same-origin" src="/frame.html" height="60"></iframe>
 <iframe id="cross-origin" height="60"></iframe>
 <iframe id="srcdoc" height="60" srcdoc="<a id='link' href='/target'>Link</a>"></iframe>
+<p id="closed-card"><b>Card</b></p>
 <script>
   for (const mode of ['open', 'closed']) {
     document.getElementById(mode + '-shadow').attachShadow({ mode }).innerHTML = '<a id="' + mode + '-shadow-link" href="/target">Shadow</a>';
   }
+  document.getElementById('closed-card').attachShadow({ mode: 'closed' }).innerHTML = '<a href="/target"><slot></slot></a>';
   document.getElementById('cross-origin').src = 'http://127.0.0.1:' + location.port + '/frame.html';
 </script>
