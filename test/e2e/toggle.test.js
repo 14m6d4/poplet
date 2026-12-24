@@ -67,6 +67,14 @@ test('ACT-1: maximizing a popup promotes it, also after the service worker was s
   await expect.poll(() => activeTab(options, source.id)).toBe(`${site}/target`);
 });
 
+test('ACT-1: an incognito popup never goes to a normal window that is not incognito', async ({ incognitoPopup, options, site }) => {
+  const source = (await windows(options)).find(({ type, incognito }) => type === 'normal' && incognito);
+  await options.evaluate((id) => chrome.windows.remove(id), source.id);
+  await options.evaluate((id) => chrome.windows.update(id, { state: 'maximized' }), incognitoPopup.id);
+  await expect.poll(async () => (await windows(options)).filter(({ incognito }) => incognito))
+    .toMatchObject([{ type: 'normal', url: `${site}/target` }]);
+});
+
 test('ACT-1: maximizing leaves a popup alone when its option is off', async ({ page, options, worker }) => {
   const promote = options.getByLabel('Maximizing a popup turns it into a tab');
   await expect(promote).toBeChecked();
