@@ -20,3 +20,18 @@ test('SET-1: an invalid value falls back for that setting only', () => {
   assert.equal(settings.modifier, 'shift');
   assert.equal(readSettings({ modifierClick: 'yes', modifier: 'ctrl' }).modifierClick, true);
 });
+
+test('SET-1, OPEN-3, ACT-1, KEY-1: the documented defaults of toggling', () => {
+  const { duplicatePage, promoteOnMaximize, hotkeyToggle } = readSettings({});
+  assert.deepEqual({ duplicatePage, promoteOnMaximize, hotkeyToggle }, { duplicatePage: false, promoteOnMaximize: true, hotkeyToggle: 'Alt+P' });
+});
+
+test('KEY-1: a cleared hotkey stays cleared', () => {
+  assert.equal(readSettings({ hotkeyToggle: '' }).hotkeyToggle, '');
+});
+
+test('KEY-1, SET-1: a stored value that is not a hotkey falls back to the default', () => {
+  for (const value of ['P', 'Shift+P', 'Ctrl+Alt+P', 'alt+p', 'Alt+', 'Alt+P ', null, 5]) {
+    assert.equal(readSettings({ hotkeyToggle: value }).hotkeyToggle, 'Alt+P', String(value));
+  }
+});
