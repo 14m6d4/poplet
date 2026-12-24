@@ -145,7 +145,7 @@ chrome.action.onClicked.addListener(async (tab) => {
   if (!problem) await search(text, tab);
 });
 
-// The browser keeps the context menu, with what is visible in it, while the worker is stopped and
+// The browser keeps the context menu, with the items that are in it, while the worker is stopped and
 // after a restart. It has no event before the menu opens, so the items follow the focused window.
 chrome.runtime.onInstalled.addListener(() => buildMenu());
 chrome.runtime.onStartup.addListener(() => buildMenu());
@@ -171,13 +171,6 @@ function buildMenu() {
     const { contextMenu, engines } = await loadSettings();
     await chrome.contextMenus.removeAll();
     if (!contextMenu) return;
-    chrome.contextMenus.create({ id: 'openPage', title: 'Open page in popup', contexts: ['page'], visible: false });
-    chrome.contextMenus.create({
-      id: 'promote',
-      title: 'Move popup to a tab',
-      contexts: ['page', 'selection', 'link', 'editable', 'image', 'video', 'audio'],
-      visible: false,
-    });
     chrome.contextMenus.create({
       id: 'openTarget',
       title: 'Open in popup',
@@ -200,12 +193,22 @@ function updateMenu(windowId) {
 }
 
 async function showForWindow(windowId) {
+  if (!(await loadSettings()).contextMenu) return;
   const { id, type } = await (windowId ? chrome.windows.get(windowId) : chrome.windows.getLastFocused());
   const popups = await getPopups();
-  // There are no items while the context menu is off.
-  const show = (item, visible) => chrome.contextMenus.update(item, { visible }).catch(() => {});
-  await show('openPage', type === 'normal');
-  await show('promote', id in popups);
+  await offer({ id: 'openPage', title: 'Open page in popup', contexts: ['page'] }, type === 'normal');
+  await offer({
+    id: 'promote',
+    title: 'Move popup to a tab',
+    contexts: ['page', 'selection', 'link', 'editable', 'image', 'video', 'audio'],
+  }, id in popups);
+}
+
+// ENG-1: an item that does not fit is taken out, not hidden. The browser counts hidden items too when it
+// decides to put the items of an extension in a submenu.
+async function offer(item, fits) {
+  if (fits) chrome.contextMenus.create(item, () => chrome.runtime.lastError); // fails when it is already there
+  else await chrome.contextMenus.remove(item.id).catch(() => {}); // rejects when it is not there
 }
 
 async function loadSettings() {
