@@ -148,6 +148,21 @@ test('ACT-4: a page that itself moved into a popup is not dimmed', async ({ page
   await expectShade(page, white);
 });
 
+test('ACT-4, OPEN-3, ACT-1: a duplicated page dims the original until the popup is promoted', async ({ context, page, worker }) => {
+  await worker.evaluate(() => chrome.storage.sync.set({ duplicatePage: true }));
+  const opened = context.waitForEvent('page');
+  await page.keyboard.press('Alt+P');
+  const copy = await opened;
+  await expect.poll(() => popups(worker)).toHaveLength(1);
+  await expectShade(page, dimmed);
+  await copy.waitForLoadState();
+  await expectShade(copy, white);
+  await copy.keyboard.press('Alt+P');
+  await expect.poll(() => popups(worker)).toEqual([]);
+  await page.bringToFront();
+  await expectShade(page, white);
+});
+
 test('ACT-4: the dimming ends when a popup stops being one', async ({ page, worker }) => {
   await open(page, worker);
   await expectShade(page, dimmed);

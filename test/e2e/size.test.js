@@ -109,6 +109,22 @@ test('POS-2: opening, maximizing, minimizing and snapping to the full height sav
   expect(await siteSizes(worker)).toEqual({});
 });
 
+test('POS-2, OPEN-3, ACT-1: a page popup keeps its size for the site, and promoting by maximizing does not change it', async ({ context, page, worker }) => {
+  await context.newPage(); // keeps the source window open
+  await page.bringToFront();
+  await page.keyboard.press('Alt+P');
+  await expect.poll(() => popups(worker)).toMatchObject([{ width: 900, height: 900 }]);
+  await change(worker, (await popups(worker))[0], { width: 700, height: 500 });
+  await expect.poll(() => siteSizes(worker)).toEqual({ localhost: { width: 700, height: 500 } });
+
+  await change(worker, (await popups(worker))[0], { state: 'maximized' });
+  await expect.poll(() => popups(worker)).toEqual([]);
+  await page.waitForTimeout(1000);
+  expect(await siteSizes(worker)).toEqual({ localhost: { width: 700, height: 500 } });
+  await page.keyboard.press('Alt+P');
+  await expect.poll(() => popups(worker)).toMatchObject([{ width: 700, height: 500 }]);
+});
+
 test('CLOSE-4: the size of a foreign popup is not remembered', async ({ page, site, worker }) => {
   const foreign = await worker.evaluate((url) => chrome.windows.create({ url, type: 'popup', width: 500, height: 500 }), `${site}/target`);
   await change(worker, foreign, { width: 700, height: 400 });
@@ -130,7 +146,7 @@ test('POS-2: one button on the options page clears the per-site sizes', async ({
   await change(worker, await open(page, worker), { width: 700, height: 500 });
   await expect.poll(() => siteSizes(worker)).toEqual({ localhost: { width: 700, height: 500 } });
   await options.getByRole('button', { name: 'Clear remembered sizes' }).click();
-  await expect(options.getByRole('status')).toHaveText('Remembered sizes cleared.');
+  await expect(options.locator('#sizes-cleared')).toHaveText('Remembered sizes cleared.');
   await page.bringToFront();
   expect(await open(page, worker)).toMatchObject({ width: 900, height: 900 });
 });
