@@ -75,6 +75,20 @@ for (const [name, end] of Object.entries({
   });
 }
 
+test('OPEN-1: something else on the page that scrolls by itself does not end a long press', async ({ page, worker }) => {
+  const at = await pointOn(page.locator('#link'));
+  await page.evaluate(() => {
+    const log = Object.assign(document.createElement('div'), { style: 'height: 50px; overflow: auto', innerHTML: '<p style="height: 9000px">' });
+    document.body.append(log);
+    window.scrolls = 0;
+    log.addEventListener('scroll', () => { scrolls++; });
+    setInterval(() => { log.scrollTop += 5; }, 100);
+  });
+  await press(page, at);
+  await expect.poll(() => popups(worker)).toHaveLength(1);
+  expect(await page.evaluate(() => scrolls)).toBeGreaterThan(0);
+});
+
 test('OPEN-1: a hand that is not quite still can make a long press', async ({ page, worker }) => {
   const { x, y } = await pointOn(page.locator('#link'));
   await press(page, { x, y });

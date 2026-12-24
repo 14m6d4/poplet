@@ -10,6 +10,7 @@ function openTarget({ url, text }, { screenX: x, screenY: y }) {
 const PRESS_SLOP = 5;
 
 let press;
+let pressPath;
 let pressTimer;
 // True from the moment a long press opens its popup until the click that ends it, or the next press.
 let longPressed = false;
@@ -26,9 +27,11 @@ window.addEventListener('pointerdown', (event) => {
   endPress();
   longPressed = false;
   if (event.button !== 0 || event.pointerType !== 'mouse' || !hasNoModifier(event) || !mayTrigger('longPress', event)) return;
-  const url = targetUrl(pathOf(event));
+  const path = pathOf(event);
+  const url = targetUrl(path);
   if (!url) return;
   press = event;
+  pressPath = path;
   pressTimer = setTimeout(() => {
     longPressed = true;
     openTarget({ url }, event);
@@ -40,9 +43,11 @@ window.addEventListener('pointermove', (event) => {
   if (press && (event.buttons !== 1 || distance(press, event) > PRESS_SLOP)) endPress();
 }, true);
 
-for (const type of ['pointerup', 'pointercancel', 'dragstart', 'contextmenu', 'scroll', 'wheel', 'keydown']) {
+for (const type of ['pointerup', 'pointercancel', 'dragstart', 'contextmenu', 'wheel', 'keydown']) {
   window.addEventListener(type, endPress, { capture: true, passive: true });
 }
+// Other parts of a page can scroll by themselves, such as a live chat.
+window.addEventListener('scroll', (event) => { if (pressPath?.includes(event.target)) endPress(); }, { capture: true, passive: true });
 
 window.addEventListener('click', (event) => {
   // The release can be lost, for example over another window. A click made with the keyboard has detail 0.
@@ -60,6 +65,8 @@ window.addEventListener('click', (event) => {
 let dragged;
 // Whether the page leaves a drop at the last place of the drag to Poplet.
 let takesDrop = false;
+// Ends the listeners of the last dragover.
+let dragoverEnd = new AbortController();
 
 // Also tells the other frames of the tab, because the drag can end in one of those.
 function setDragged(target) {
@@ -110,15 +117,25 @@ window.addEventListener('dragstart', (event) => {
   setDragged({ ...target, screenX: event.screenX, screenY: event.screenY });
 }, true);
 
-window.addEventListener('dragover', () => {
+window.addEventListener('dragover', (event) => {
   takesDrop = false;
+  dragoverEnd.abort();
   if (!dragged) return;
-  // Added again each time, to come after the listeners the page has on window.
-  window.removeEventListener('dragover', takeDrop);
-  window.addEventListener('dragover', takeDrop);
+  dragoverEnd = new AbortController();
+  // On every element, because the page can stop the event at any of them without accepting the drop. Added again each
+  // time, to come after the listeners the page has there.
+  // shortcut: misses stopImmediatePropagation and a stop on window on the way down, which need a guess from the
+  // dragover before. Upgrade when a site does that without accepting the drop.
+  for (const node of pathOf(event)) {
+    for (const capture of [true, false]) node.addEventListener('dragover', takeDrop, { capture, signal: dragoverEnd.signal });
+  }
 }, true);
 
 function takeDrop(event) {
+  // Only the last listener that the event reaches knows whether the page accepted the drop. cancelBubble is true once
+  // the event was stopped.
+  const isLast = event.cancelBubble || (event.currentTarget === window && event.eventPhase === Event.BUBBLING_PHASE);
+  if (!isLast) return;
   if (!dragged || !mayTrigger('drag', event) || event.defaultPrevented || distance(dragged, event) < 50) return;
   // The browser itself drops into text fields.
   if (pathOf(event)[0].matches?.(':read-write')) return;
