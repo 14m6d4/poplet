@@ -98,7 +98,7 @@ test('KEY-1: a combination that cannot be a hotkey is refused with the reason', 
     await expect(message(options)).toContainText('needs Ctrl, Alt or Meta, or is a function key');
     await expect(field(options)).toHaveValue('Alt+P');
     await field(options).press('Alt+P');
-    await expect(message(options)).toBeEmpty();
+    await expect(message(options)).toHaveText('The hotkey for “Turn a page into a popup and back” is now Alt+P.');
   }
 });
 
@@ -152,7 +152,7 @@ test('KEY-1: a combination another action has is refused, and that action is nam
   // Any number of actions can have none.
   await other.getByRole('button', { name: 'Clear' }).click();
   await toggle(options).getByRole('button', { name: 'Clear' }).click();
-  await expect(message(options)).toBeEmpty();
+  await expect(message(options)).toHaveText('“Turn a page into a popup and back” has no hotkey now.');
   await expect(field(options)).toHaveValue('');
 });
 

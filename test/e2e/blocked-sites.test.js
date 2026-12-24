@@ -56,7 +56,7 @@ test('SITE-1, SET-1: the options page says why it does not add a site', async ({
   await expect(field(options)).toHaveValue('two words');
   await field(options).fill('example.com');
   await field(options).press('Enter');
-  await expect(message(options)).toBeEmpty();
+  await expect(message(options)).toHaveText('example.com is blocked.');
   await field(options).fill('http://example.com/');
   await field(options).press('Enter');
   await expect(message(options)).toHaveText('example.com is already in the list.');

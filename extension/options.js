@@ -75,12 +75,10 @@ form.addEventListener('click', ({ target }) => {
 });
 
 function setHotkey(input, hotkey) {
+  const nameOf = (field) => `“${field.closest('.hotkey').querySelector('legend').textContent}”`;
   const taken = hotkey && [...form.querySelectorAll('.hotkey input')].find((other) => other !== input && other.value === hotkey);
-  if (taken) {
-    const action = taken.closest('.hotkey').querySelector('legend').textContent;
-    return showHotkeyMessage(`${hotkey} is already the hotkey for “${action}”.`);
-  }
-  showHotkeyMessage('');
+  if (taken) return showHotkeyMessage(`${hotkey} is already the hotkey for ${nameOf(taken)}.`);
+  showHotkeyMessage(hotkey ? `The hotkey for ${nameOf(input)} is now ${hotkey}.` : `${nameOf(input)} has no hotkey now.`);
   input.value = hotkey;
   input.dispatchEvent(new Event('change', { bubbles: true }));
 }
@@ -195,6 +193,7 @@ function addSite() {
   siteList.append(siteRow(site));
   siteInput.value = '';
   saveSites();
+  showSiteMessage(`${site} is blocked.`);
 }
 
 form.elements.blockedSites.addEventListener('click', ({ target }) => {
