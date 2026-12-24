@@ -73,6 +73,23 @@ test('ACT-4, SET-1: the options page changes the amount and turns dimming off', 
   await expectShade(page, white);
 });
 
+test('ACT-4, SET-1: a change to the dimming applies to a page that is already dimmed', async ({ page, options, worker }) => {
+  await page.bringToFront();
+  await open(page, worker);
+  await expectShade(page, dimmed);
+  const amount = options.getByLabel('Dimming (%)');
+  await amount.fill('60');
+  await amount.blur();
+  await expectShade(page, 102);
+  const dim = options.getByLabel('Dim the source page');
+  await dim.uncheck();
+  await expectShade(page, white);
+  await dim.check();
+  await expectShade(page, 102);
+  await close(worker);
+  await expectShade(page, white);
+});
+
 test('ACT-4: a popup opened from an iframe dims the whole source page', async ({ page, worker }) => {
   const link = page.frameLocator('#cross-origin').locator('#link');
   await link.waitFor();
