@@ -1,0 +1,90 @@
+const { test, expect, windows, popups, popupIds, openLinkPopup } = require('./fixtures.js');
+
+test.beforeEach(async ({ page, site }) => {
+  await page.goto(`${site}/links.html`);
+});
+
+test('CLOSE-2: Esc closes the popup it is pressed in and no other', async ({ page, site, worker }) => {
+  const { id } = await openLinkPopup(page, worker, `${site}/one`);
+  const { popup } = await openLinkPopup(page, worker, `${site}/two`);
+  await popup.keyboard.press('Escape');
+  await expect.poll(() => popupIds(worker)).toEqual([id]);
+  await page.waitForTimeout(300);
+  expect(await popups(worker)).toMatchObject([{ id }]);
+});
+
+test('CLOSE-2: Esc works from an iframe of the popup', async ({ page, site, worker }) => {
+  const { popup } = await openLinkPopup(page, worker, `${site}/popup.html`);
+  await popup.frameLocator('#sandboxed').locator('#link').press('Escape');
+  await expect.poll(() => popups(worker)).toEqual([]);
+});
+
+test('CLOSE-2: Esc closes a popup after the service worker was stopped', async ({ page, site, worker, options, stopWorker }) => {
+  await page.bringToFront();
+  const { popup } = await openLinkPopup(page, worker, `${site}/one`);
+  await stopWorker();
+  await popup.keyboard.press('Escape');
+  await expect.poll(() => popups(options)).toEqual([]);
+});
+
+test('CLOSE-2: Esc can be turned off', async ({ page, site, worker, options }) => {
+  await page.bringToFront();
+  const { popup } = await openLinkPopup(page, worker, `${site}/one`);
+  await options.getByLabel('Esc closes').uncheck();
+  await popup.bringToFront();
+  await popup.keyboard.press('Escape');
+  await page.waitForTimeout(300);
+  expect(await popups(worker)).toHaveLength(1);
+});
+
+// Each prepares the page of a popup so that the next Esc is not meant for the popup.
+for (const [name, prepare] of Object.entries({
+  'the page handles the key in a listener that runs last': (popup) => popup.evaluate(() => {
+    addEventListener('keydown', (event) => event.preventDefault());
+  }),
+  'the page stops the key': (popup) => popup.evaluate(() => {
+    document.body.addEventListener('keydown', (event) => event.stopPropagation());
+  }),
+  'it closes a dialog': (popup) => popup.evaluate(() => {
+    document.body.insertAdjacentHTML('beforeend', '<dialog><button>OK</button></dialog>');
+    document.querySelector('dialog').showModal();
+  }),
+  'it closes a popover': (popup) => popup.evaluate(() => {
+    document.body.insertAdjacentHTML('beforeend', '<div popover>Menu</div>');
+    document.querySelector('[popover]').showPopover();
+  }),
+  'an input method is composing': async (popup) => {
+    await popup.evaluate(() => document.body.insertAdjacentHTML('beforeend', '<input>'));
+    await popup.focus('input');
+    const session = await popup.context().newCDPSession(popup);
+    await session.send('Input.imeSetComposition', { text: 'n', selectionStart: 1, selectionEnd: 1 });
+  },
+  'the page is in fullscreen': async (popup) => {
+    await popup.evaluate(() => document.addEventListener('click', () => document.body.requestFullscreen()));
+    await popup.click('h1');
+    await expect.poll(() => popup.evaluate(() => Boolean(document.fullscreenElement))).toBe(true);
+  },
+  'it is held down': (popup) => popup.evaluate(() => {
+    addEventListener('keydown', (event) => event.stopImmediatePropagation(), { capture: true, once: true });
+  }).then(() => popup.keyboard.down('Escape')),
+  'another key is held with it': (popup) => popup.keyboard.down('Shift'),
+})) {
+  test(`CLOSE-2: Esc leaves the popup open when ${name}`, async ({ page, site, worker }) => {
+    const { popup } = await openLinkPopup(page, worker, `${site}/one`);
+    await prepare(popup);
+    await popup.keyboard.down('Escape');
+    await page.waitForTimeout(300);
+    expect(await popups(worker)).toHaveLength(1);
+  });
+}
+
+test('CLOSE-2, CLOSE-4: Esc does nothing in a foreign popup or a normal window', async ({ context, page, worker }) => {
+  const opened = context.waitForEvent('page');
+  await page.evaluate(() => { window.open('/sign-in', '', 'width=400,height=300'); });
+  const foreign = await opened;
+  await foreign.waitForURL(/sign-in$/);
+  await foreign.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(300);
+  expect(await windows(worker)).toHaveLength(2);
+});

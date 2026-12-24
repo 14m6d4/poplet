@@ -2,7 +2,7 @@
 
 Open links, images, searches and pages in a popup window, without leaving the page you are reading. For Microsoft Edge and other Chromium browsers.
 
-**Status: in development, not released.** Shift+click on a link or an image opens it in a popup, and the options page changes the modifier or turns this off. Everything else in the list below is still to come. The full specification is in [`docs/PRD.md`](./docs/PRD.md).
+**Status: in development, not released.** Shift+click on a link or an image opens it in a popup, which closes when you go back to a normal window or press Esc. Links in a popup stay in it. The options page changes the modifier and turns each of these closing rules and the trigger off. Everything else in the list below is still to come. The full specification is in [`docs/PRD.md`](./docs/PRD.md).
 
 - Shift+click a link, or use the context menu, to open it in a popup next to the pointer
 - Go back to your page and the popup closes itself, unless you pin it

@@ -53,7 +53,7 @@ Each requirement has an ID. Tickets, tests and commits refer to it.
 
 - A plain click on a link navigates inside the same popup, including links that ask for a new tab (`target="_blank"`).
 - A trigger used inside a popup opens another popup. The first one stays open.
-- A foreground tab that the page opens by script (`window.open`) becomes another link popup instead of a tab in the normal window. Focus changes this causes do not trigger auto-close.
+- A foreground tab that the page opens by script (`window.open`) becomes another link popup instead of a tab in the normal window, which goes back to the tab it showed. Focus changes this causes do not trigger auto-close.
 - Middle click, Ctrl+click and the browser's own "Open link in new tab" still open a tab in the normal window, unless that click is the configured trigger.
 
 **ENG-1 Engines.** An editable, ordered list of engines, each a name and a URL containing `%s`.
@@ -89,7 +89,7 @@ Each requirement has an ID. Tickets, tests and commits refer to it.
 
 Auto-close as a whole is an option, default on. Focus events caused by opening a popup never close that popup.
 
-**CLOSE-2 Esc.** Esc closes the focused popup, link or page, pinned or not (option, default on). It does nothing when the page handled the key itself, while an input method is composing, or when leaving fullscreen.
+**CLOSE-2 Esc.** Esc closes the focused popup, link or page, pinned or not (option, default on). It does nothing when the page handled the key itself, while an input method is composing, or when leaving fullscreen. A key the page prevents or stops, or that closes a dialog or popover, counts as handled.
 
 **CLOSE-3 Page popups** are never closed by auto-close, because they hold the user's real tab. Esc does close them; reopen brings the URL back, but not what was typed.
 
@@ -141,6 +141,7 @@ Auto-close as a whole is an option, default on. Focus events caused by opening a
 - Plain JavaScript, no build step, no runtime dependencies. The `extension/` folder is what gets loaded unpacked and what gets zipped.
 - The service worker is stopped after about 30 seconds idle. Register every listener synchronously at the top level, and keep no state in globals: open popups and the closed list live in `storage.session`, settings in `storage.sync`, per-site sizes in `storage.local`. This class of bug is why the reference extension forgets sizes and stops reacting to maximize.
 - Read-modify-write on stored state is serialized, so two popups closing together do not lose an update.
+- A page in a popup that an extension opened matches `display-mode: standalone`; one in a tab or a site's own popup does not (tried in Chromium). Only pages that match ask the service worker whether they are in a Poplet popup.
 - Display bounds come from `chrome.system.display`, not from the page.
 - Reopen keeps its own list. `chrome.sessions` reports a closed popup as a normal window.
 - Placement, engine URL building, settings validation, site matching and hotkey matching are pure functions with no `chrome.*` calls, so they can be tested directly.
@@ -162,7 +163,7 @@ Checked in a visible Edge 159.0.4402.55 window with a temporary profile on 2026-
   2. `windows.onFocusChanged` for the normal window, 5 to 22 ms later. A `WINDOW_ID_NONE` comes just before it (`window.open`) or about 20 ms after it (`target="_blank"`).
   3. If the tab is moved: `windows.onCreated` for the new popup (60 to 150 ms), `tabs.onDetached`, `tabs.onAttached`, then focus on the new popup (100 to 210 ms).
 - Exception: in one run the normal window already had focus when the page opened the tab, so no focus event for it followed.
-- Middle click and Ctrl+click in a popup open a background tab (`active: false`) and also bring the normal window to the front, 8 to 19 ms after `tabs.onCreated`. Ctrl+Shift+click opens a foreground tab and gives the same events as `window.open`.
+- Middle click and Ctrl+click in a popup open a background tab (`active: false`) and also bring the normal window to the front, 8 to 19 ms after `tabs.onCreated`. Ctrl+Shift+click opens a foreground tab and gives the same events as `window.open`, so it ends up as a popup too.
 - `openerTabId` is missing from the tab that `tabs.onCreated` delivers. `tabs.get` on the same tab right afterwards returns it.
 - A focus change made on purpose comes alone, with no `tabs.onCreated` before it.
 

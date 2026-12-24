@@ -34,3 +34,16 @@ window.addEventListener('click', (event) => {
     if (window !== top && !event.defaultPrevented) chrome.runtime?.sendMessage({ type: 'navigate', url: linkUrl(link) });
   });
 }, true);
+
+// CLOSE-2. Not in the capture phase: a key the page stops never gets here.
+window.addEventListener('keydown', (event) => {
+  if (event.key !== 'Escape' || !inPopup || !settings?.closeOnEsc || !event.isTrusted || !hasNoModifier(event)) return;
+  // A repeat comes from the press that already closed a dialog or left fullscreen.
+  if (event.repeat || event.isComposing || document.fullscreenElement) return;
+  // The browser closes these itself, after this event.
+  if (document.querySelector(':modal, :popover-open:not([popover="manual" i])')) return;
+  // Later listeners of the page can still handle the key.
+  setTimeout(() => {
+    if (!event.defaultPrevented) chrome.runtime?.sendMessage({ type: 'closePopup' });
+  });
+});
