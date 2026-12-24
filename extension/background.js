@@ -117,6 +117,7 @@ chrome.windows.onBoundsChanged.addListener(async ({ id }) => {
 chrome.contextMenus.onClicked.addListener(({ menuItemId }, tab) => {
   if (menuItemId === 'openPage') openPage(tab);
   if (menuItemId === 'promote') promote(tab);
+  if (menuItemId === 'pin') togglePin(tab);
 });
 
 // The browser keeps the context menu, with what is visible in it, while the worker is stopped and
@@ -124,12 +125,9 @@ chrome.contextMenus.onClicked.addListener(({ menuItemId }, tab) => {
 chrome.runtime.onInstalled.addListener(async () => {
   await chrome.contextMenus.removeAll();
   chrome.contextMenus.create({ id: 'openPage', title: 'Open page in popup', contexts: ['page'], visible: false });
-  chrome.contextMenus.create({
-    id: 'promote',
-    title: 'Move popup to a tab',
-    contexts: ['page', 'selection', 'link', 'editable', 'image', 'video', 'audio'],
-    visible: false,
-  });
+  const contexts = ['page', 'selection', 'link', 'editable', 'image', 'video', 'audio'];
+  chrome.contextMenus.create({ id: 'promote', title: 'Move popup to a tab', contexts, visible: false });
+  chrome.contextMenus.create({ id: 'pin', title: 'Pin popup', contexts, visible: false });
   updateMenu();
 });
 chrome.runtime.onStartup.addListener(() => updateMenu());
@@ -152,6 +150,7 @@ function updateMenu(windowId) {
     const popups = await getPopups();
     await chrome.contextMenus.update('openPage', { visible: type === 'normal' });
     await chrome.contextMenus.update('promote', { visible: id in popups });
+    await chrome.contextMenus.update('pin', { visible: id in popups, title: popups[id]?.pinned ? 'Unpin popup' : 'Pin popup' });
   });
 }
 
