@@ -25,6 +25,12 @@ chrome.storage.session.onChanged.addListener(({ popups }) => {
   }
 });
 
+chrome.storage.sync.onChanged.addListener(async ({ dim, dimAmount }) => {
+  if (!dim && !dimAmount) return;
+  const { popups = {} } = await chrome.storage.session.get('popups');
+  for (const { dimmedTabId } of Object.values(popups)) if (dimmedTabId) setDimming(dimmedTabId, true);
+});
+
 chrome.windows.onBoundsChanged.addListener(rememberSize);
 
 // Open popups by window id: { kind: 'link', sourceWindowId, width, height, dimmedTabId }. The size is
