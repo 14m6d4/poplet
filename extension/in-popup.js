@@ -38,7 +38,7 @@ window.addEventListener('click', (event) => {
 
 // The last one is the picker of a select. :is() because Chromium before 133 throws on a bare :open.
 const OPEN = 'dialog[open], :popover-open, select:is(:open)';
-const CLOSES_ON_ESC = 'select, :modal, dialog:is([closedby="any" i], [closedby="closerequest" i]), [popover]:not([popover="manual" i])';
+const CLOSES_ON_ESC = 'select, :modal:not([closedby="none" i]), dialog:is([closedby="any" i], [closedby="closerequest" i]), [popover]:not([popover="manual" i])';
 
 // The open dialogs, popovers and pickers under this root, shadow DOM included.
 function openIn(root) {

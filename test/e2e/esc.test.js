@@ -128,6 +128,30 @@ test('CLOSE-2: Esc closes the popup when a dialog in it is closed or does not cl
   await expect.poll(() => popups(worker)).toEqual([]);
 });
 
+test('CLOSE-2: Esc closes the popup when a modal dialog in it does not close on Esc', async ({ page, site, worker }) => {
+  const { popup } = await openLinkPopup(page, worker, `${site}/one`);
+  await popup.evaluate(() => {
+    document.body.insertAdjacentHTML('beforeend', '<dialog closedby="None"><button>OK</button></dialog>');
+    document.querySelector('dialog').showModal();
+  });
+  await popup.keyboard.down('Escape');
+  await expect.poll(() => popups(worker)).toEqual([]);
+});
+
+for (const closedby of ['closerequest', 'any']) {
+  test(`CLOSE-2: Esc closes a modal dialog with closedby="${closedby}" and not the popup`, async ({ page, site, worker }) => {
+    const { popup } = await openLinkPopup(page, worker, `${site}/one`);
+    await popup.evaluate((value) => {
+      document.body.insertAdjacentHTML('beforeend', `<dialog closedby="${value}"><button>OK</button></dialog>`);
+      document.querySelector('dialog').showModal();
+    }, closedby);
+    await popup.keyboard.down('Escape');
+    await expect(popup.locator('dialog')).toBeHidden();
+    await page.waitForTimeout(300);
+    expect(await popups(worker)).toHaveLength(1);
+  });
+}
+
 test('CLOSE-4: a request to close a window that is not a recorded popup is ignored', async ({ page, worker }) => {
   await worker.evaluate(async () => {
     const [tab] = await chrome.tabs.query({});
