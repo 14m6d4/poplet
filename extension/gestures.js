@@ -1,8 +1,9 @@
 // OPEN-1: the triggers that are more than a click. This file comes before the other listeners of the extension, so
 // that the click that ends a long press is not taken for another trigger.
 
-function openTarget({ url }, { screenX: x, screenY: y }) {
-  chrome.runtime.sendMessage({ type: 'open', url, pointer: { x, y } });
+// Opens a popup for a URL, or searches the text.
+function openTarget({ url, text }, { screenX: x, screenY: y }) {
+  chrome.runtime.sendMessage({ type: url ? 'open' : 'search', url, text, pointer: { x, y } });
 }
 
 // How far the pointer can move in a long press, in px. A hand is not quite still.
@@ -51,9 +52,89 @@ window.addEventListener('click', (event) => {
   event.stopImmediatePropagation();
 }, true);
 
+// Esc ends a drag in the same way as a drop on nothing: with dragend and the dropEffect 'none'. So Poplet takes the
+// drops that nothing on the page takes, because only a real drop gives a drop event.
+// The browser shows a drag to no frame of another site than the one it began in.
+
+// What is being dragged from a frame of this tab, and where on the screen the drag began.
+let dragged;
+// Whether the page leaves a drop at the last place of the drag to Poplet.
+let takesDrop = false;
+
+// Also tells the other frames of the tab, because the drag can end in one of those.
+function setDragged(target) {
+  dragged = target;
+  chrome.runtime.sendMessage({ type: 'dragged', target });
+}
+
+chrome.runtime.onMessage.addListener((message) => {
+  if (message.type === 'dragged') dragged = message.target;
+});
+
+// The browser drags HTML links by itself, but not SVG ones.
+window.addEventListener('pointerdown', (event) => {
+  if (!mayTrigger('drag', event)) return;
+  const path = pathOf(event);
+  const link = linkIn(path);
+  if (!(link instanceof SVGElement) || !targetUrl(path)) return;
+  const style = link.getAttribute('style');
+  link.style.webkitUserDrag = 'element';
+  link.style.userSelect = 'none';
+  const restore = () => {
+    link.setAttribute('style', style ?? '');
+    // Without the line above this would leave an empty one.
+    if (style === null) link.removeAttribute('style');
+  };
+  // The browser cancels the pointer as soon as the drag has begun.
+  const released = new AbortController();
+  for (const type of ['pointerup', 'pointercancel']) {
+    window.addEventListener(type, () => { released.abort(); restore(); }, { capture: true, signal: released.signal });
+  }
+}, true);
+
 window.addEventListener('dragstart', (event) => {
-  if (!longPressed) return;
-  // The button is still down after a long press.
+  if (longPressed) {
+    // The button is still down after a long press.
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    return;
+  }
+  if (!mayTrigger('drag', event)) return;
+  const { types } = event.dataTransfer;
+  // The browser gives a selection as text without an address, also when it is dragged by a link in it.
+  const isSelection = types.includes('text/plain') && !types.includes('text/uri-list');
+  const target = isSelection ? { text: selectedText() } : { url: targetUrl(pathOf(event)) };
+  if (!target.url && !target.text) return;
+  // An SVG link comes without data.
+  if (target.url && !types.length) event.dataTransfer.setData('text/uri-list', target.url);
+  setDragged({ ...target, screenX: event.screenX, screenY: event.screenY });
+}, true);
+
+window.addEventListener('dragover', () => {
+  takesDrop = false;
+  if (!dragged) return;
+  // Added again each time, to come after the listeners the page has on window.
+  window.removeEventListener('dragover', takeDrop);
+  window.addEventListener('dragover', takeDrop);
+}, true);
+
+function takeDrop(event) {
+  if (!dragged || event.defaultPrevented || distance(dragged, event) < 50) return;
+  // The browser itself drops into text fields.
+  if (pathOf(event)[0].matches?.(':read-write')) return;
+  event.preventDefault();
+  // Where the site allows neither, as for a list that is sorted by dragging, there is no drop.
+  event.dataTransfer.dropEffect = event.dataTransfer.effectAllowed.startsWith('link') ? 'link' : 'copy';
+  takesDrop = true;
+}
+
+window.addEventListener('drop', (event) => {
+  if (!takesDrop || !dragged || !event.isTrusted) return;
   event.preventDefault();
   event.stopImmediatePropagation();
+  openTarget(dragged, event);
 }, true);
+
+window.addEventListener('dragend', () => { if (dragged) setDragged(undefined); }, true);
+// There is no dragend when the page takes the dragged element away, and no pointermove during a drag.
+window.addEventListener('pointermove', () => { dragged = undefined; }, true);
