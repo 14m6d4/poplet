@@ -1,4 +1,4 @@
-const { test, expect, windows, popups, popupIds, openLinkPopup } = require('./fixtures.js');
+const { test, expect, windows, popups, popupIds, openLinkPopup, addFrame } = require('./fixtures.js');
 
 test.beforeEach(async ({ page, site }) => {
   await page.goto(`${site}/source`);
@@ -16,7 +16,7 @@ test('CLOSE-2: Esc closes the popup it is pressed in and no other', async ({ pag
 
 test('CLOSE-2: Esc works from an iframe of the popup', async ({ page, site, worker }) => {
   const { popup } = await openLinkPopup(page, worker, `${site}/popup.html`);
-  await popup.frameLocator('#sandboxed').locator('#link').focus();
+  await (await addFrame(popup, { sandbox: '' })).locator('#link').focus();
   await popup.keyboard.down('Escape');
   await expect.poll(() => popups(worker)).toEqual([]);
 });
@@ -55,6 +55,22 @@ for (const [name, prepare] of Object.entries({
     document.body.insertAdjacentHTML('beforeend', '<div popover>Menu</div>');
     document.querySelector('[popover]').showPopover();
   }),
+  'it closes a dialog that is not modal': (popup) => popup.evaluate(() => {
+    document.body.insertAdjacentHTML('beforeend', '<dialog closedby="any">Menu</dialog>');
+    document.querySelector('dialog').show();
+  }),
+  'it closes a dialog in nested shadow DOM': (popup) => popup.evaluate(() => {
+    const outer = document.body.appendChild(document.createElement('div')).attachShadow({ mode: 'closed' });
+    outer.innerHTML = '<p></p>';
+    const inner = outer.querySelector('p').attachShadow({ mode: 'open' });
+    inner.innerHTML = '<dialog><button>OK</button></dialog>';
+    inner.querySelector('dialog').showModal();
+  }),
+  'it closes a popover in shadow DOM': (popup) => popup.evaluate(() => {
+    const root = document.body.appendChild(document.createElement('div')).attachShadow({ mode: 'open' });
+    root.innerHTML = '<div popover>Menu</div>';
+    root.querySelector('[popover]').showPopover();
+  }),
   'an input method is composing': async (popup) => {
     await popup.evaluate(() => document.body.insertAdjacentHTML('beforeend', '<input>'));
     await popup.focus('input');
@@ -79,6 +95,24 @@ for (const [name, prepare] of Object.entries({
     expect(await popups(worker)).toHaveLength(1);
   });
 }
+
+test('CLOSE-2: Esc closes the popup when a dialog in it is closed or does not close on Esc', async ({ page, site, worker }) => {
+  const { popup } = await openLinkPopup(page, worker, `${site}/one`);
+  await popup.evaluate(() => {
+    document.body.insertAdjacentHTML('beforeend', '<dialog closedby="any">Closed</dialog><dialog open>Stays</dialog>');
+  });
+  await popup.keyboard.down('Escape');
+  await expect.poll(() => popups(worker)).toEqual([]);
+});
+
+test('CLOSE-4: a request to close a window that is not a recorded popup is ignored', async ({ page, worker }) => {
+  await worker.evaluate(async () => {
+    const [tab] = await chrome.tabs.query({});
+    chrome.runtime.onMessage.dispatch({ type: 'closePopup' }, { tab }, () => {});
+  });
+  await page.waitForTimeout(300);
+  expect(await windows(worker)).toHaveLength(1);
+});
 
 test('CLOSE-2, CLOSE-4: Esc does nothing in a foreign popup or a normal window', async ({ context, page, worker }) => {
   const opened = context.waitForEvent('page');
