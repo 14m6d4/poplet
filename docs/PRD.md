@@ -35,11 +35,16 @@ Each requirement has an ID. Tickets, tests and commits refer to it.
 - A trigger that fires suppresses the browser's default action and the site's own click handler. One gesture never both opens a popup and navigates.
 - Triggers work in iframes, in shadow DOM and on SVG links.
 - Drag needs at least 50 px of movement. Pressing Esc, or dropping on a target that accepts the drop, opens nothing.
+- A drag that starts in a cross-origin iframe has to end in that iframe. A drag that the site allows only as a move opens nothing.
+- Both taps of a double-tap have to fit in 600 ms. A link or image under the pointer goes before selected text. Another key, a click or the wheel between the taps cancels it.
+- The time of a long press can be set from 200 to 5000 ms. Releasing the button, moving more than 5 px, a key, another button, the wheel or a scroll ends the press.
+- When a click on the toolbar icon or in the context menu cannot open anything, the toolbar icon shows "!" and the reason on that tab.
 
 **OPEN-2 What opens.**
 
 - Only `http:` and `https:` targets open. Anything else (`mailto:`, `javascript:`, `data:`, `blob:`) is left to the browser.
 - An image inside a link opens the link. A bare image opens its own URL in the browser's image viewer.
+- In the context menu, an image inside a link that is not `http:` or `https:` opens nothing.
 - Selected text opens a search with the first engine in the list (ENG-1), except from the context menu, where the user picks the engine.
 - Every link opens a new popup. Popups are never reused.
 - A popup opened from an incognito window is incognito.
@@ -55,17 +60,21 @@ Each requirement has an ID. Tickets, tests and commits refer to it.
 - A trigger used inside a popup opens another popup. The first one stays open.
 - A foreground tab that the page opens by script (`window.open`) becomes another link popup instead of a tab in the normal window, which goes back to the tab it showed. Focus changes this causes do not trigger auto-close.
 - Middle click, Ctrl+click and the browser's own "Open link in new tab" still open a tab in the normal window, unless that click is the configured trigger.
+- After such a background tab, or a tab that closes at once, the focus goes back to the popup, also when it is pinned or auto-close is off. When the browser had to open a new normal window for the tab, that window keeps the focus.
 
 **ENG-1 Engines.** An editable, ordered list of engines, each a name and a URL containing `%s`.
 
 - Defaults: Google (`https://www.google.com/search?q=%s`), Google Translate (`https://translate.google.com/?sl=auto&text=%s&op=translate`).
 - The text is trimmed and percent-encoded. `C# & C++ 100% $&` arrives at the engine unchanged.
+- Every `%s` in the URL gets the text.
 - An engine without a name, without `%s`, or with a non-HTTP(S) URL cannot be saved, and the options page says why.
 - With one engine the context menu shows one item; with several it shows a submenu.
+- Where other Poplet items apply as well, the browser groups them all in one submenu.
+- The list can be empty; then selected text cannot be searched. A list too long to sync is not saved, and the options page says so.
 
 ### Placement and size
 
-**POS-1 Position.** Near the pointer (default), centre, or one of the edges and corners. Near the pointer means centre when there is no pointer position.
+**POS-1 Position.** Near the pointer (default), centre, or one of the edges and corners. Near the pointer means centre when there is no pointer position: for a hotkey, the toolbar icon and a menu opened with the keyboard.
 
 - The popup opens on the display the pointer is on, or the source window's display if there is no pointer position. Displays left of or above the primary have negative coordinates.
 - The popup is always fully inside that display's work area, shrunk if it is larger.
@@ -99,11 +108,14 @@ Auto-close as a whole is an option, default on. Focus events caused by opening a
 
 **ACT-1 Promote.** Turns a popup into a normal tab, keeping page state. Available by the toggle hotkey, the popup's context menu, and maximizing the popup (option, default on). The tab goes to the source window if it is still open, otherwise the last focused normal window, otherwise a new window, and becomes active. An incognito tab only goes to incognito windows.
 
-**ACT-2 Pin.** Toggles by hotkey or the popup's context menu. A pinned popup shows 📌 at the start of its window title, and keeps it when the page changes its title or navigates.
+**ACT-2 Pin.** Toggles by hotkey or the popup's context menu. A pinned popup shows 📌 at the start of its window title, and keeps it when the page changes its title or navigates. A page without a title shows only 📌. Unpinning or promoting gives the page its own title back.
 
-**ACT-3 Reopen.** Opens the most recently closed popup again, as the same kind (link or page popup), with its last URL, position, size and pin. Repeating it walks back through the last 10. The list includes popups closed in any way, excludes promoted and incognito ones, and is gone when the browser closes.
+**ACT-3 Reopen.** Opens the most recently closed popup again, as the same kind (link or page popup), with its last URL, position, size and pin. Repeating it walks back through the last 10. The list includes popups closed in any way, excludes promoted and incognito ones and those whose URL Poplet cannot see, and is gone when the browser closes.
 
-**ACT-4 Dim.** The source page darkens while its popup is open (option, default on, 20%). The dimming goes away when the popup closes or the source window gets focus, and never blocks clicks.
+- The page where the hotkey is pressed becomes the source page. Reopened from an incognito window, the popup is incognito.
+- A popup that was maximized or minimized comes back with the position and size it had before that. Every reopened popup is inside the work area of a connected display.
+
+**ACT-4 Dim.** The source page darkens while its popup is open (option, default on, 20%). The dimming goes away when the popup closes or the source window gets focus, and never blocks clicks. If the source page has moved to another window, the focus of that window ends it too.
 
 ### Hotkeys
 
@@ -124,10 +136,11 @@ Auto-close as a whole is an option, default on. Focus events caused by opening a
 
 ### Site rules and settings
 
-**SITE-1 Blocked sites.** A list of hostnames, each covering its subdomains. On a page of a blocked site, modifier+click, drag, double-tap and long press do nothing. The context menu and hotkeys still work. The rule looks at the page where the trigger happens, not at the link's destination.
+**SITE-1 Blocked sites.** A list of hostnames, each covering its subdomains. On a page of a blocked site, modifier+click, drag, double-tap and long press do nothing. The context menu and hotkeys still work. The rule looks at the page where the trigger happens, not at the link's destination. In an iframe, the site of the iframe and of every page around it counts.
 
 **SET-1 Options page.** One full page, opened from the toolbar icon by default, with Basic and Advanced groups. It holds the options named in this document and no others, about 20.
 
+- Basic holds modifier+click, the context menu, the toolbar icon, hotkeys, closing, position and size, and engines. Advanced holds the rest.
 - A change applies to open tabs without reloading them.
 - Settings sync through the browser. Missing or invalid values fall back to the default for that setting only.
 - Fully usable by keyboard and screen reader, and follows the system's light or dark theme.
