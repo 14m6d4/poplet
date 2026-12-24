@@ -64,7 +64,16 @@ const test = base.extend({
   },
 
   page: async ({ context }, use) => {
-    await use(context.pages()[0]);
+    const page = context.pages()[0];
+    for (const name of ['goto', 'reload']) {
+      const load = page[name].bind(page);
+      page[name] = async (...args) => {
+        const response = await load(...args);
+        await ready(page);
+        return response;
+      };
+    }
+    await use(page);
   },
 
   // The extension's service worker. evaluate() on it can call any chrome.* API.
@@ -167,4 +176,17 @@ function focusWindow(worker, id) {
   }, [id, !headed]);
 }
 
-module.exports = { test, expect, windows, popups, focusWindow };
+// Waits until the content scripts of a loaded page have read the settings. Before that they leave every
+// key and click to the page, and only a test is fast enough to make one.
+async function ready(page) {
+  const session = await page.context().newCDPSession(page);
+  const worlds = [];
+  session.on('Runtime.executionContextCreated', ({ context }) => { if (context.name === 'Poplet') worlds.push(context.id); });
+  await session.send('Runtime.enable');
+  for (const contextId of worlds) {
+    await expect.poll(async () => (await session.send('Runtime.evaluate', { contextId, expression: 'Boolean(settings)' })).result.value).toBe(true);
+  }
+  await session.detach();
+}
+
+module.exports = { test, expect, windows, popups, focusWindow, ready };
