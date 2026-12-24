@@ -1,7 +1,8 @@
-const { test, expect, windows, popups, focusWindow } = require('./fixtures.js');
+const { test, expect, windows, popups, focusWindow, ready } = require('./fixtures.js');
 
 test.beforeEach(async ({ page, site, worker }) => {
   await page.goto(`${site}/form.html`);
+  await ready(page);
 });
 
 test('OPEN-3, ACT-1: toggling a page there and back keeps its form input and JavaScript state', async ({ context, page, site, worker }) => {
@@ -159,6 +160,7 @@ async function openLinkPopup(page, worker) {
     return Boolean(popup);
   }).toBe(true);
   await popup.waitForLoadState();
+  await ready(popup);
   await expect.poll(() => worker.evaluate(async () => Object.keys((await chrome.storage.session.get('popups')).popups ?? {}))).toHaveLength(1);
   return popup;
 }
