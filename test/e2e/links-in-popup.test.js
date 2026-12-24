@@ -152,6 +152,10 @@ for (const [name, find] of Object.entries({
   'a link': (popup) => popup.locator('#plain'),
   'a target="_blank" link': (popup) => popup.locator('#blank'),
   'a link that gets target="_blank" from <base>': (popup) => popup.locator('#base'),
+  'a link with an empty target and target="_blank" from <base>': (popup) => popup.locator('#empty'),
+  'a target="_new" link': (popup) => popup.locator('#new'),
+  'a link to a name that no frame has': (popup) => popup.locator('#named'),
+  'a link that the page gives target="_blank" on the click': (popup) => popup.locator('#scripted'),
   'a target="_blank" link that stops the event': (popup) => popup.locator('#stopped'),
   'a target="_blank" SVG link': (popup) => popup.locator('#svg'),
   'a target="_blank" link in closed shadow DOM': (popup) => popup.locator('#shadow'),
@@ -163,6 +167,28 @@ for (const [name, find] of Object.entries({
     await page.waitForTimeout(300);
     expect(await windows(worker)).toMatchObject([{ id: normalId }, { id, url: `${site}/target` }]);
     expect(await tabsOf(worker, normalId)).toHaveLength(1);
+  });
+}
+
+for (const [name, html] of Object.entries({
+  'an iframe': () => '<iframe name="help"></iframe>',
+  'a cross-origin iframe': (site) => `<iframe name="help" src="${site.replace('localhost', '127.0.0.1')}/frame.html"></iframe>`,
+  'a nested iframe': () => '<iframe srcdoc="<iframe name=help></iframe>"></iframe>',
+  'an iframe in shadow DOM': () => '<div id="host"></div>',
+})) {
+  test(`OPEN-4: a plain click on a link to the name of ${name} navigates that iframe`, async ({ page, site, worker }) => {
+    const { popup, id } = await openLinkPopup(page, worker, `${site}/popup.html`);
+    await popup.evaluate((iframe) => {
+      document.body.insertAdjacentHTML('beforeend', iframe);
+      const shadow = document.getElementById('host')?.attachShadow({ mode: 'closed' });
+      if (shadow) shadow.innerHTML = '<iframe name="help"></iframe>';
+    }, html(site));
+    await expect.poll(() => popup.frame('help')).toBeTruthy();
+    await popup.waitForTimeout(300);
+    await popup.click('#named');
+    await expect.poll(() => popup.frame('help').url()).toBe(`${site}/target`);
+    expect(await windows(worker)).toMatchObject([{ id: normalId }, { id, url: `${site}/popup.html` }]);
+    expect(await popup.getAttribute('#named', 'target')).toBe('help');
   });
 }
 
