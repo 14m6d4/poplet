@@ -114,13 +114,15 @@ chrome.windows.onBoundsChanged.addListener(async ({ id }) => {
   if (tab) promote(tab);
 });
 
-chrome.contextMenus.onClicked.addListener(({ menuItemId, linkUrl, srcUrl, selectionText }, tab) => {
-  if (menuItemId === 'openPage') openPage(tab);
-  if (menuItemId === 'promote') promote(tab);
+chrome.contextMenus.onClicked.addListener(async ({ menuItemId, linkUrl, srcUrl, selectionText, frameId = 0 }, tab) => {
+  if (menuItemId === 'openPage') return openPage(tab);
+  if (menuItemId === 'promote') return promote(tab);
+  // A page without content scripts, such as the PDF viewer, has no pointer position to give.
+  const pointer = await chrome.tabs.sendMessage(tab.id, { type: 'menuPointer?' }, { frameId }).catch(() => undefined);
   // OPEN-2: an image inside a link opens the link.
   const url = linkUrl ?? srcUrl;
-  if (menuItemId === 'openTarget' && isWebUrl(url)) openPopup({ url }, 'link', tab);
-  if (menuItemId.startsWith('engine-')) search(selectionText, tab, Number(menuItemId.slice('engine-'.length)));
+  if (menuItemId === 'openTarget' && isWebUrl(url)) openPopup({ url }, 'link', tab, pointer);
+  if (menuItemId.startsWith('engine-')) search(selectionText, tab, Number(menuItemId.slice('engine-'.length)), pointer);
 });
 
 chrome.action.onClicked.addListener(async (tab) => {
@@ -244,9 +246,9 @@ async function toggle(tab) {
 }
 
 // OPEN-2: opens a search for the text with the engine at this place in the list, if there is both.
-async function search(text, sourceTab, index = 0) {
+async function search(text, sourceTab, index = 0, pointer) {
   const engine = (await loadSettings()).engines[index];
-  if (engine && text.trim()) await openPopup({ url: engineUrl(engine.url, text) }, 'link', sourceTab);
+  if (engine && text.trim()) await openPopup({ url: engineUrl(engine.url, text) }, 'link', sourceTab, pointer);
 }
 
 // Turns a tab of a normal window into a page popup.

@@ -105,6 +105,26 @@ test('OPEN-1, OPEN-2: the context menu opens a bare image, and the link of an im
   await expect.poll(async () => (await popups(worker)).map(({ url }) => url).sort()).toEqual([`${site}/image.svg`, `${site}/target`]);
 });
 
+test('POS-1, OPEN-1: a popup from the context menu opens next to where the menu was, also in an iframe', async ({ page, site, worker }) => {
+  await useEngines(worker, site);
+  await page.goto(`${site}/text.html`);
+  const [source] = await windows(worker);
+  const target = page.frameLocator('#frame').locator('#words');
+  // The browser names the frame of a menu click. A hotkey without a selection does nothing but tell which that is.
+  await worker.evaluate(() => chrome.runtime.onMessage.addListener((message, sender) => { globalThis.frameId = sender.frameId; }));
+  await target.click();
+  await page.keyboard.press('Alt+S');
+  await expect.poll(() => worker.evaluate(() => globalThis.frameId)).toBeGreaterThan(0);
+  const frameId = await worker.evaluate(() => globalThis.frameId);
+
+  await target.evaluate(() => addEventListener('contextmenu', (event) => { window.at = [event.screenX, event.screenY]; }));
+  await target.click({ button: 'right' });
+  const [x, y] = await target.evaluate(() => window.at);
+  await clickMenu(worker, 'openTarget', source.id, { linkUrl: `${site}/target`, frameId });
+  // Right of the pointer, and as high as the work area of 1080 leaves room for 900.
+  await expect.poll(() => popups(worker)).toMatchObject([{ left: x + 10, top: Math.min(y, 180) }]);
+});
+
 test('OPEN-2: the context menu leaves a target that is not HTTP(S) alone', async ({ page, worker, site }) => {
   const [source] = await windows(worker);
   await clickMenu(worker, 'openTarget', source.id, { linkUrl: 'mailto:someone@example.com', srcUrl: `${site}/image.svg` });
