@@ -37,4 +37,11 @@ function place(workArea, size, position, pointer) {
   return at(along('left', 'right', workArea.left, maxLeft), along('top', 'bottom', workArea.top, maxTop));
 }
 
-if (typeof module === 'object') module.exports = { displayOf, place };
+// True when a popup of the size before was given another size by hand. A new height that fills the
+// work area is a snap; a popup that already had that height can still get another width.
+function isResize(before, { width, height, state }, workArea) {
+  return state === 'normal' && (width !== before.width || height !== before.height)
+    && (height < workArea.height || height === before.height);
+}
+
+if (typeof module === 'object') module.exports = { displayOf, isResize, place };

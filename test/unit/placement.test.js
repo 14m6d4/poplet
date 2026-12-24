@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { displayOf, place } = require('../../extension/lib/placement.js');
+const { displayOf, isResize, place } = require('../../extension/lib/placement.js');
 
 const primary = { bounds: { left: 0, top: 0, width: 1920, height: 1080 }, workArea: { left: 0, top: 0, width: 1920, height: 1040 } };
 const leftOfPrimary = { bounds: { left: -1600, top: -200, width: 1600, height: 900 }, workArea: { left: -1600, top: -200, width: 1600, height: 860 } };
@@ -76,4 +76,24 @@ test('POS-1: near the pointer stays in the work area and off the pointer whereve
       }
     }
   }
+});
+
+test('POS-2: only a new size of a normal window is a resize', () => {
+  const { workArea } = primary;
+  const before = { width: 900, height: 900 };
+  const window = { left: 100, top: 50, width: 700, height: 500, state: 'normal' };
+  assert.equal(isResize(before, window, workArea), true);
+  assert.equal(isResize(before, { ...window, ...before }, workArea), false, 'moved');
+  assert.equal(isResize(before, { ...window, state: 'maximized' }, workArea), false);
+  assert.equal(isResize(before, { ...window, state: 'minimized' }, workArea), false);
+  assert.equal(isResize(before, { ...window, state: 'fullscreen' }, workArea), false);
+});
+
+test('POS-2: snapping to the full height is not a resize, unless the popup already had it', () => {
+  const { workArea } = primary;
+  // On Windows a snapped window reaches past the work area by its invisible borders.
+  for (const height of [1040, 1047]) {
+    assert.equal(isResize({ width: 900, height: 900 }, { width: 960, height, state: 'normal' }, workArea), false);
+  }
+  assert.equal(isResize({ width: 900, height: 1040 }, { width: 700, height: 1040, state: 'normal' }, workArea), true);
 });
