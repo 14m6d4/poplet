@@ -36,10 +36,11 @@ window.addEventListener('click', (event) => {
   });
 }, true);
 
-const OPEN = 'dialog[open], :popover-open';
-const CLOSES_ON_ESC = ':modal, dialog:is([closedby="any" i], [closedby="closerequest" i]), [popover]:not([popover="manual" i])';
+// The last one is the picker of a select. :is() because Chromium before 133 throws on a bare :open.
+const OPEN = 'dialog[open], :popover-open, select:is(:open)';
+const CLOSES_ON_ESC = 'select, :modal, dialog:is([closedby="any" i], [closedby="closerequest" i]), [popover]:not([popover="manual" i])';
 
-// The open dialogs and popovers under this root, shadow DOM included.
+// The open dialogs, popovers and pickers under this root, shadow DOM included.
 function openIn(root) {
   return [...root.querySelectorAll(OPEN), ...[...root.querySelectorAll('*')].flatMap((element) => {
     const shadow = element instanceof HTMLElement && chrome.dom.openOrClosedShadowRoot(element);

@@ -87,6 +87,13 @@ for (const [name, prepare] of Object.entries({
     root.innerHTML = '<div popover>Menu</div>';
     root.querySelector('[popover]').showPopover();
   }),
+  'it closes the picker of a customizable select': async (popup) => {
+    await popup.evaluate(() => {
+      document.body.insertAdjacentHTML('beforeend', '<style>select, ::picker(select) { appearance: base-select }</style><select><option>A<option>B</select>');
+    });
+    await popup.click('select');
+    await expect.poll(() => popup.evaluate(() => document.querySelector('select').matches(':open'))).toBe(true);
+  },
   'an input method is composing': async (popup) => {
     await popup.evaluate(() => document.body.insertAdjacentHTML('beforeend', '<input>'));
     await popup.focus('input');
