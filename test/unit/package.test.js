@@ -20,6 +20,17 @@ test('SET-2: no source file can make a network request', () => {
   }
 });
 
+// A new Chromium profile without newProfile() counts as a failed sign-in, and ten of them lock the Windows account.
+test('only fixtures.js starts a browser, and with newProfile()', () => {
+  const tests = path.join(__dirname, '../e2e');
+  const starts = fs.readdirSync(tests).filter((name) => name.endsWith('.js')).flatMap((name) => (
+    fs.readFileSync(path.join(tests, name), 'utf8').match(/\blaunch\w*\(.*|\bprofile = newProfile.*/g) ?? []).map((line) => [name, line]));
+  assert.deepEqual(starts, [
+    ['fixtures.js', 'profile = newProfile();'],
+    ['fixtures.js', 'launchPersistentContext(profile, {'],
+  ]);
+});
+
 test('PRD: no runtime dependencies', () => {
   const { dependencies } = JSON.parse(fs.readFileSync(path.join(__dirname, '../../package.json'), 'utf8'));
   assert.equal(dependencies, undefined);
