@@ -1,4 +1,4 @@
-const { test, expect, popups } = require('./fixtures.js');
+const { test, expect, popups, openLinkPopup } = require('./fixtures.js');
 
 test.beforeEach(async ({ page, site, worker }) => {
   await page.goto(`${site}/form.html`);
@@ -100,6 +100,22 @@ test('KEY-1: a combination that cannot be a hotkey is refused with the reason', 
     await field(options).press('Alt+P');
     await expect(message(options)).toBeEmpty();
   }
+});
+
+test('KEY-1, ACT-2: the hotkey of pin is changed like the toggle', async ({ page, options, site, worker }) => {
+  const input = options.getByRole('group', { name: 'Pin or unpin a popup' }).getByRole('textbox');
+  await expect(input).toHaveValue('Alt+K');
+  await input.press('Alt+P');
+  await expect(message(options)).toHaveText('Alt+P is already the hotkey for “Turn a page into a popup and back”.');
+  await input.press('Alt+J');
+  await expect(input).toHaveValue('Alt+J');
+  await page.bringToFront();
+  const { popup } = await openLinkPopup(page, worker, `${site}/one`);
+  await popup.keyboard.press('Alt+K');
+  await popup.waitForTimeout(500);
+  expect(await popup.title()).toBe('/one');
+  await popup.keyboard.press('Alt+J');
+  await expect.poll(() => popup.title()).toBe('📌 /one');
 });
 
 test('KEY-1: Tab leaves the hotkey field', async ({ options }) => {

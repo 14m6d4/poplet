@@ -5,12 +5,15 @@ importScripts('lib/url.js', 'lib/settings.js', 'lib/state.js', 'lib/placement.js
 chrome.runtime.onMessage.addListener((message, sender) => {
   if (message.type === 'open' && isWebUrl(message.url)) openPopup({ url: message.url }, 'link', sender.tab, message.pointer);
   if (message.type === 'hotkeyToggle') toggle(sender.tab);
+  if (message.type === 'hotkeyPin') togglePin(sender.tab);
+  if (message.type === 'hotkeyReopen') reopen(sender.tab);
   if (message.type === 'inPopup?') tellIfInPopup(sender.tab.id, { documentId: sender.documentId });
   if (message.type === 'closePopup') closePopup(sender.tab.windowId);
 });
 
-// The tab of a popup goes before its window does.
-chrome.tabs.onRemoved.addListener((tabId, { windowId }) => forgetPopup(windowId));
+// The tab of a popup goes before its window does. A window that goes without its tab was not closed: the tab lives
+// on in another window.
+chrome.tabs.onRemoved.addListener((tabId, { windowId }) => rememberClosed(windowId));
 chrome.windows.onRemoved.addListener((windowId) => {
   forgetPopup(windowId);
   updateFocusOrder((ids) => ids.filter((id) => id !== windowId));
@@ -31,12 +34,23 @@ chrome.tabs.onCreated.addListener((tab) => {
 
 chrome.tabs.onAttached.addListener((tabId) => tellIfInPopup(tabId));
 
-// Tells the frames of a tab whether they are in one of Poplet's popups.
+chrome.tabs.onUpdated.addListener((tabId, { url, title }, tab) => {
+  if (url) rememberUrl(tab);
+  if (title) tellTitle(tab, title);
+});
+
+// Tells the frames of a tab whether they are in one of Poplet's popups, and whether that is pinned.
 async function tellIfInPopup(tabId, frames = {}) {
-  const { windowId } = await chrome.tabs.get(tabId);
-  const inPopup = windowId in await getPopups();
+  const { windowId, title } = await chrome.tabs.get(tabId);
+  const popup = (await getPopups())[windowId];
   // Without a page that listens, there is nobody to tell: a page that is still loading asks by itself.
-  await chrome.tabs.sendMessage(tabId, { type: 'inPopup', inPopup }, frames).catch(() => {});
+  await chrome.tabs.sendMessage(tabId, { type: 'inPopup', inPopup: Boolean(popup), pinned: popup?.pinned, title }, frames).catch(() => {});
+}
+
+// Tells the page of a pinned popup the title its window got, which a PDF cannot see.
+async function tellTitle({ id, windowId }, title) {
+  if (!(await getPopups())[windowId]?.pinned) return;
+  await chrome.tabs.sendMessage(id, { type: 'title', title }, { frameId: 0 }).catch(() => {});
 }
 
 // A tab that a popup opens in a normal window gives that window the focus, sometimes before its opener
@@ -89,7 +103,7 @@ async function onTabCreated(createdAt, { id, windowId, index, active, status, in
 
 async function closePopup(windowId) {
   if (!(windowId in await getPopups())) return;
-  await updatePopups(({ [windowId]: popup, ...others }) => (popup ? { ...others, [windowId]: { ...popup, closing: true } } : others));
+  await updatePopup(windowId, () => ({ closing: true }));
   await chrome.windows.remove(windowId);
 }
 
@@ -97,7 +111,7 @@ async function autoClose(popups) {
   const settings = await loadSettings();
   if (!settings.autoClose) return;
   for (const { id, state, tabs } of await chrome.windows.getAll({ populate: true })) {
-    if (popups[id]?.kind !== 'link' || state === 'minimized') continue;
+    if (popups[id]?.kind !== 'link' || popups[id].pinned || state === 'minimized') continue;
     if (settings.keepAudible && tabs.some((tab) => tab.audible)) continue;
     closePopup(id);
   }
@@ -116,6 +130,7 @@ chrome.windows.onBoundsChanged.addListener(async ({ id }) => {
 chrome.contextMenus.onClicked.addListener(({ menuItemId }, tab) => {
   if (menuItemId === 'openPage') openPage(tab);
   if (menuItemId === 'promote') promote(tab);
+  if (menuItemId === 'pin') togglePin(tab);
 });
 
 // The browser keeps the context menu, with what is visible in it, while the worker is stopped and
@@ -123,12 +138,9 @@ chrome.contextMenus.onClicked.addListener(({ menuItemId }, tab) => {
 chrome.runtime.onInstalled.addListener(async () => {
   await chrome.contextMenus.removeAll();
   chrome.contextMenus.create({ id: 'openPage', title: 'Open page in popup', contexts: ['page'], visible: false });
-  chrome.contextMenus.create({
-    id: 'promote',
-    title: 'Move popup to a tab',
-    contexts: ['page', 'selection', 'link', 'editable', 'image', 'video', 'audio'],
-    visible: false,
-  });
+  const contexts = ['page', 'selection', 'link', 'editable', 'image', 'video', 'audio'];
+  chrome.contextMenus.create({ id: 'promote', title: 'Move popup to a tab', contexts, visible: false });
+  chrome.contextMenus.create({ id: 'pin', title: 'Pin popup', contexts, visible: false });
   updateMenu();
 });
 chrome.runtime.onStartup.addListener(() => updateMenu());
@@ -151,6 +163,7 @@ function updateMenu(windowId) {
     const popups = await getPopups();
     await chrome.contextMenus.update('openPage', { visible: type === 'normal' });
     await chrome.contextMenus.update('promote', { visible: id in popups });
+    await chrome.contextMenus.update('pin', { visible: id in popups, title: popups[id]?.pinned ? 'Unpin popup' : 'Pin popup' });
   });
 }
 
@@ -174,17 +187,68 @@ chrome.storage.sync.onChanged.addListener(async ({ dim, dimAmount }) => {
 });
 
 chrome.windows.onBoundsChanged.addListener(rememberSize);
+chrome.windows.onBoundsChanged.addListener(rememberBounds);
 
-// Open popups by window id: { kind: 'link' or 'page', sourceWindowId, tabId, width, height, dimmedTabId },
-// with closing: true once Poplet closes it. The size is the one Poplet or the user gave it last, without
-// maximizing or snapping. dimmedTabId is the tab of the source page until the source window gets focus.
+// Open popups by window id: { kind: 'link' or 'page', pinned, sourceWindowId, tabId, width, height, dimmedTabId,
+// url, bounds, moved }, with closing: true once Poplet closes it. The size is the one Poplet or the user gave it last,
+// without maximizing or snapping. dimmedTabId is the tab of the source page until the source window gets focus.
+// The last three are for reopen: an incognito popup has no url, bounds are those before maximizing or minimizing, and
+// moved is a newer place that can still be a step on the way to another one.
 // A popup that is not in here is foreign.
 function updatePopups(change) {
   return updateStored(chrome.storage.session, 'popups', {}, change);
 }
 
-function forgetPopup(windowId) {
-  return updatePopups(({ [windowId]: closed, ...others }) => others);
+// Changes one popup, if it is still open.
+function updatePopup(windowId, change) {
+  return updatePopups((popups) => (
+    windowId in popups ? { ...popups, [windowId]: { ...popups[windowId], ...change(popups[windowId]) } } : popups));
+}
+
+// Takes a popup off the record and gives what was there.
+async function forgetPopup(windowId) {
+  let popup;
+  await updatePopups(({ [windowId]: taken, ...others }) => {
+    popup = taken;
+    return others;
+  });
+  return popup;
+}
+
+// ACT-3: the closed popups, the last one first.
+function updateClosed(change) {
+  return updateStored(chrome.storage.session, 'closedPopups', [], change);
+}
+
+async function rememberClosed(windowId) {
+  const { url, kind, pinned, bounds, moved } = await forgetPopup(windowId) ?? {};
+  if (url) await updateClosed((closed) => [{ url, kind, pinned, bounds: moved ?? bounds }, ...closed].slice(0, 10));
+}
+
+async function reopen(sourceTab) {
+  // Both events can have started the worker: a popup that is on its way out goes on the list first.
+  await navigator.locks.request('popups', () => {});
+  let popup;
+  await updateClosed(([last, ...others]) => {
+    popup = last;
+    return others;
+  });
+  if (popup) await openPopup({ url: popup.url }, popup.kind, sourceTab, undefined, popup);
+}
+
+function rememberUrl({ windowId, url, incognito }) {
+  if (url && !incognito) return updatePopup(windowId, () => ({ url }));
+}
+
+async function rememberBounds({ id, type, state, ...window }) {
+  if (type !== 'popup') return;
+  if (state === 'normal') updatePopup(id, () => ({ moved: boundsOf(window) }));
+  const popup = await settledWindow(id);
+  if (popup) await updatePopup(id, ({ bounds }) => ({ bounds: popup.state === 'normal' ? boundsOf(popup) : bounds, moved: undefined }));
+}
+
+function boundsOf({ left, top, width, height }) {
+  return { left, top, width, height };
 }
 
 // Window ids, the last focused first. Windows not focused since the extension started are missing.
@@ -194,6 +258,11 @@ function updateFocusOrder(change) {
 
 async function toggle(tab) {
   if (!await promote(tab)) await openPage(tab);
+}
+
+async function togglePin({ id, windowId }) {
+  await updatePopup(windowId, ({ pinned }) => ({ pinned: !pinned }));
+  await tellIfInPopup(id);
 }
 
 // Turns a tab of a normal window into a page popup.
@@ -207,11 +276,7 @@ async function openPage(tab) {
 // Moves the tab of a popup into a normal window. Resolves false when the tab is not in a popup.
 async function promote(tab) {
   // Taking the record out first makes sure a popup is promoted only once.
-  let popup;
-  await updatePopups(({ [tab.windowId]: taken, ...others }) => {
-    popup = taken;
-    return others;
-  });
+  const popup = await forgetPopup(tab.windowId);
   if (!popup) return false;
   const windowId = await homeOf(popup, tab.incognito);
   if (windowId === undefined) {
@@ -237,32 +302,44 @@ async function homeOf({ sourceWindowId }, incognito) {
 }
 
 // Opens a popup that shows { url }, or takes over the live tab { tabId }. The pointer is the
-// { x, y } on the screen where the trigger was, if it had one.
-async function openPopup(content, kind, sourceTab, pointer) {
+// { x, y } on the screen where the trigger was, if it had one. A popup that is reopened has the bounds and the pin
+// it was closed with.
+async function openPopup(content, kind, sourceTab, pointer, { bounds, pinned } = {}) {
   const [source, displays, settings] = await Promise.all([
     // The source can be a popup that has closed itself.
     chrome.windows.get(sourceTab.windowId).catch(() => chrome.windows.getLastFocused()),
     chrome.system.display.getInfo(),
     loadSettings(),
   ]);
-  const { workArea } = displayOf(displays, pointer ? { left: pointer.x, top: pointer.y, width: 0, height: 0 } : source);
+  const { workArea } = displayOf(displays, bounds ?? (pointer ? { left: pointer.x, top: pointer.y, width: 0, height: 0 } : source));
   const { siteSizes = {} } = settings.rememberSize === 'site' ? await chrome.storage.local.get('siteSizes') : {};
-  const size = siteSizes[hostnameOf(content.url ?? await addressOf(content.tabId))]
+  const url = content.url ?? await addressOf(content.tabId);
+  const size = siteSizes[hostnameOf(url)]
     ?? { width: settings.defaultWidth, height: settings.defaultHeight };
   const popup = await chrome.windows.create({
     ...content,
     type: 'popup',
     incognito: sourceTab.incognito,
-    ...place(workArea, size, settings.position, pointer),
+    ...bounds ? moveInside(workArea, bounds) : place(workArea, size, settings.position, pointer),
   });
   // A page that moved into its own popup leaves no source page to dim.
   const dimmedTabId = content.tabId === sourceTab.id ? undefined : sourceTab.id;
   await updatePopups((popups) => ({
     ...popups,
     [popup.id]: {
-      kind, sourceWindowId: source.id, tabId: popup.tabs[0].id, width: popup.width, height: popup.height, dimmedTabId,
+      kind,
+      pinned,
+      sourceWindowId: source.id,
+      tabId: popup.tabs[0].id,
+      url: popup.incognito ? undefined : url,
+      width: popup.width,
+      height: popup.height,
+      bounds: boundsOf(popup),
+      dimmedTabId,
     },
   }));
+  // The page can have gone on to another address before the popup was on record.
+  await rememberUrl(await chrome.tabs.get(popup.tabs[0].id));
   await tellIfInPopup(popup.tabs[0].id);
 }
 
