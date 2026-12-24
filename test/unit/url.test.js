@@ -1,6 +1,41 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { isWebUrl } = require('../../extension/lib/url.js');
+const { engineError, engineUrl, isWebUrl } = require('../../extension/lib/url.js');
+
+const template = 'https://example.com/?q=%s';
+
+test('ENG-1: the text is percent-encoded and arrives unchanged', () => {
+  const text = 'C# & C++ 100% $&';
+  const url = engineUrl(template, text);
+  assert.equal(url, 'https://example.com/?q=C%23%20%26%20C%2B%2B%20100%25%20%24%26');
+  assert.equal(new URL(url).searchParams.get('q'), text);
+  assert.equal(engineUrl(template, "$' $$ %s"), "https://example.com/?q=%24'%20%24%24%20%25s");
+});
+
+test('ENG-1: the text is trimmed', () => {
+  assert.equal(engineUrl(template, '  two words  '), 'https://example.com/?q=two%20words');
+});
+
+test('ENG-1: every %s of a URL gets the text', () => {
+  assert.equal(engineUrl('https://example.com/%s?q=%s', 'a b'), 'https://example.com/a%20b?q=a%20b');
+});
+
+test('ENG-1: half of a character, as a selection can cut one, does not stop the search', () => {
+  assert.equal(engineUrl(template, 'a' + String.fromCharCode(0xd83d)), 'https://example.com/?q=a%EF%BF%BD');
+});
+
+test('ENG-1: an engine without a name, without %s or with a URL that is not HTTP(S) cannot be saved', () => {
+  assert.equal(engineError({ name: 'Example', url: template }), undefined);
+  assert.equal(engineError({ name: 'Local', url: 'http://localhost:8080/%s' }), undefined);
+  assert.match(engineError({ name: ' ', url: template }), /needs a name/);
+  assert.match(engineError({ name: 'Example', url: 'https://example.com/' }), /needs %s/);
+  for (const url of ['ftp://example.com/%s', 'javascript:alert("%s")', 'example.com/?q=%s', '%s']) {
+    assert.match(engineError({ name: 'Example', url }), /http:.. or https:../, url);
+  }
+  for (const engine of [{}, { name: 5, url: template }, { name: 'Example', url: 5 }]) {
+    assert.equal(typeof engineError(engine), 'string', JSON.stringify(engine));
+  }
+});
 
 test('OPEN-2: only http and https targets open', () => {
   for (const url of ['http://example.com/', 'https://example.com/a?b#c']) assert.equal(isWebUrl(url), true, url);
