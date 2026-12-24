@@ -60,6 +60,31 @@ for (const [name, click] of Object.entries({
   });
 }
 
+for (const [name, setUp] of Object.entries({
+  'the modifier is another key': (options) => options.getByRole('combobox', { name: 'Modifier' }).selectOption('Alt'),
+  'modifier+click is off': (options) => options.locator('[name=modifierClick]').uncheck(),
+})) {
+  test(`OPEN-1, OPEN-4: Shift+click in a popup opens a normal window when ${name}`, async ({ page, site, worker, options }) => {
+    const { popup, id } = await openLinkPopup(page, worker, `${site}/popup.html`);
+    await setUp(options);
+    await popup.bringToFront();
+    await popup.click('#plain', { modifiers: ['Shift'] });
+    await expect.poll(() => windows(worker)).toHaveLength(3);
+    await page.waitForTimeout(300);
+    expect(await popupIds(worker)).toEqual([id]);
+    expect(await windows(worker)).toMatchObject([{ id: normalId }, { id }, { type: 'normal', url: `${site}/target` }]);
+  });
+}
+
+test('OPEN-4: a tab opened by script becomes a link popup when no normal window is open', async ({ page, site, worker }) => {
+  const { popup, id } = await openLinkPopup(page, worker, `${site}/one`);
+  await worker.evaluate((windowId) => chrome.windows.remove(windowId), normalId);
+  await expect.poll(() => windows(worker)).toHaveLength(1);
+  await popup.evaluate(() => { window.open('/two'); });
+  await expect.poll(() => popupIds(worker)).toHaveLength(2);
+  await expect.poll(() => windows(worker)).toMatchObject([{ id }, { type: 'popup', url: `${site}/two` }]);
+});
+
 test('OPEN-4: a tab opened from a normal window stays a tab, and does not hold back auto-close', async ({ page, site, worker }) => {
   await openLinkPopup(page, worker, `${site}/one`);
   await focusNormalWithNextTab(worker);
