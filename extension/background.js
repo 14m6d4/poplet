@@ -23,8 +23,8 @@ chrome.tabs.onCreated.addListener((tab) => {
   // Not in the queue: a popup that closes itself right after opening the tab is soon off the record.
   // Under the lock of the record, so that a popup whose tab went before this one came is already off it.
   const popupsNow = navigator.locks.request('popups', getPopups);
-  const lookups = Promise.all([popupsNow, chrome.tabs.get(tab.id), chrome.tabs.query({})]);
-  inOrder(async () => onTabCreated(createdAt, ...await lookups));
+  const lookups = Promise.all([popupsNow, chrome.tabs.query({})]);
+  inOrder(async () => onTabCreated(createdAt, tab, ...await lookups));
 });
 
 chrome.tabs.onAttached.addListener((tabId) => tellIfInPopup(tabId));
@@ -57,20 +57,23 @@ async function onFocus(windowId, focusedAt) {
   });
 }
 
-// OPEN-4: a tab opened from a popup. In the background or in a
-// new window it stays where it is, in front of a window that was there it becomes a popup.
-// The tab comes from tabs.get, because Edge leaves openerTabId out of the event.
-async function onTabCreated(createdAt, popupsBefore, { id, windowId, active, incognito, openerTabId }, openTabs) {
-  const popups = Object.entries({ ...popupsBefore, ...await getPopups() });
+// OPEN-4: a tab opened from a popup. In the background or in a new window it stays where it is, in front of a
+// window that was there it becomes a popup.
+// `active` comes from the event, because a next tab can be in front by now. The opener comes from the open
+// tabs, because Edge leaves it out of the event.
+async function onTabCreated(createdAt, { id, windowId, active, incognito }, popupsBefore, openTabs) {
+  const tab = openTabs.find((openTab) => openTab.id === id);
+  const hasTab = (popupId) => openTabs.some((openTab) => openTab.windowId === Number(popupId));
   // A tab forgets its opener when that one closes. Then it was the popup that was on record when the tab came,
-  // has no tab now, and was not being closed by Poplet: that is the user going back.
-  const [openerId] = (openerTabId
-    ? popups.find(([, { tabId }]) => tabId === openerTabId)
-    : Object.entries(popupsBefore).find(([popupId, { closing }]) => !closing && !openTabs.some((tab) => tab.windowId === Number(popupId)))) ?? [];
+  // has no tab now, and was not being closed by Poplet: that is the user going back. A tab that is gone itself
+  // can be from any popup.
+  const [openerId] = (tab?.openerTabId
+    ? Object.entries({ ...popupsBefore, ...await getPopups() }).find(([, { tabId }]) => tabId === tab.openerTabId)
+    : Object.entries(popupsBefore).find(([popupId, { closing }]) => !closing && !(tab && hasTab(popupId)))) ?? [];
   if (!openerId) return;
   if ((await chrome.windows.get(windowId)).type !== 'normal') return;
   await updateStored(chrome.storage.session, 'popupTabCreatedAt', 0, () => createdAt);
-  if (!active) return;
+  if (!tab || !active) return;
   // Shift+click and "Open link in new window" give the tab a window of its own, a script only when there
   // is no normal window to put the tab in.
   const tabs = await chrome.tabs.query({ windowId });
