@@ -8,9 +8,11 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # the repeat step compares with main
       - uses: actions/setup-node@v7
         with:
           node-version: 26
@@ -19,6 +21,10 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: npm run test:unit
       - run: npm run test:e2e
+      # A test that races the extension passes most of the time.
+      - name: Repeat the changed end-to-end tests under load
+        if: github.ref_name != 'main'
+        run: npx playwright test --only-changed=origin/main --pass-with-no-tests --repeat-each=5 --workers=4
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
