@@ -2,4 +2,8 @@ function isWebUrl(url) {
   return ['http:', 'https:'].includes(URL.parse(url)?.protocol);
 }
 
-if (typeof module === 'object') module.exports = { isWebUrl };
+function hostnameOf(url) {
+  return URL.parse(url)?.hostname;
+}
+
+if (typeof module === 'object') module.exports = { hostnameOf, isWebUrl };

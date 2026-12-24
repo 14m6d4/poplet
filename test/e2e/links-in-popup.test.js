@@ -375,10 +375,47 @@ test('OPEN-4: links keep navigating the popup after it went to another page and 
   await popup.goto(`${site.replace('localhost', '127.0.0.1')}/popup.html`);
   await popup.click('#blank');
   await popup.waitForURL(/target$/);
-  await popup.goBack();
+  // Not goBack(): it waits for a load that a page from the back/forward cache does not have.
+  await popup.evaluate(() => { history.back(); });
+  await expect(popup).toHaveTitle('Popup');
+  await popup.waitForTimeout(300); // the page asks again whether it is in a popup
   await popup.click('#blank');
   await popup.waitForURL(/target$/);
   expect(await windows(worker)).toHaveLength(2);
+});
+
+test('OPEN-3, OPEN-4, ACT-1: links stay in a page popup, and open tabs again once it is promoted', async ({ context, page, site, worker }) => {
+  await context.newPage(); // keeps the source window open
+  await page.goto(`${site}/popup.html`);
+  await page.bringToFront();
+  await page.keyboard.press('Alt+P');
+  await expect.poll(() => popupIds(worker)).toHaveLength(1);
+  await page.waitForTimeout(300);
+  await page.click('#blank');
+  await page.waitForURL(`${site}/target`);
+  await page.goto(`${site}/popup.html`);
+  await page.evaluate(() => { window.open('/two'); });
+  await expect.poll(async () => (await popups(worker)).map(({ url }) => url)).toEqual([`${site}/popup.html`, `${site}/two`]);
+  await expect.poll(() => worker.evaluate(async () => Object.values((await chrome.storage.session.get('popups')).popups).map(({ kind }) => kind))).toEqual(['page', 'link']);
+
+  await page.keyboard.press('Alt+P');
+  await expect.poll(() => popups(worker)).toHaveLength(1);
+  await page.click('#blank');
+  await expect.poll(() => tabsOf(worker, normalId)).toHaveLength(3);
+  expect(page.url()).toBe(`${site}/popup.html`);
+});
+
+test('OPEN-4, POS-2, ACT-4: a popup that a page opens by script has the size saved for its site and dims that page', async ({ page, site, worker }) => {
+  await worker.evaluate(() => chrome.storage.local.set({ siteSizes: { '127.0.0.1': { width: 700, height: 500 } } }));
+  const { popup, id } = await openLinkPopup(page, worker, `${site}/one`);
+  await popup.evaluate((url) => { window.open(url); }, `${site.replace('localhost', '127.0.0.1')}/two`);
+  await expect.poll(() => popupIds(worker)).toHaveLength(2);
+  const child = (await popups(worker)).find((window) => window.id !== id);
+  expect(child).toMatchObject({ width: 700, height: 500 });
+  const cover = popup.locator('html > [popover]');
+  await expect(cover).toBeVisible();
+  await worker.evaluate((childId) => chrome.windows.remove(childId), child.id);
+  await expect(cover).toHaveCount(0);
 });
 
 test('OPEN-4: links navigate a popup that was made from a tab', async ({ context, page, site, worker }) => {

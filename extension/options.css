@@ -13,3 +13,15 @@ label {
   display: block;
   margin: 0.75rem 0;
 }
+
+.hotkey {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0.75rem 0;
+}
+
+.hotkey label {
+  margin: 0;
+}

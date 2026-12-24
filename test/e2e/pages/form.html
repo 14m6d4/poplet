@@ -1,0 +1,11 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Form</title>
+<input id="text">
+<iframe id="frame" src="/frame.html" height="60"></iframe>
+<script>
+  window.keys = [];
+  for (const type of ['keydown', 'keypress', 'keyup']) {
+    window.addEventListener(type, (event) => keys.push(type + ' ' + event.code), true);
+  }
+</script>

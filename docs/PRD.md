@@ -65,7 +65,7 @@ Each requirement has an ID. Tickets, tests and commits refer to it.
 
 ### Placement and size
 
-**POS-1 Position.** Near the pointer (default), centre, or one of the edges and corners.
+**POS-1 Position.** Near the pointer (default), centre, or one of the edges and corners. Near the pointer means centre when there is no pointer position.
 
 - The popup opens on the display the pointer is on, or the source window's display if there is no pointer position. Displays left of or above the primary have negative coordinates.
 - The popup is always fully inside that display's work area, shrunk if it is larger.
@@ -76,7 +76,7 @@ Each requirement has an ID. Tickets, tests and commits refer to it.
 - `Per site` (default): resizing a popup saves the size for the hostname it is showing. A hostname with no saved size uses the default size.
 - `One size`: resizing any popup replaces the default size.
 - `Off`: resizing saves nothing.
-- Maximizing, minimizing or snapping to the full height of the work area is not a resize.
+- Maximizing, minimizing or snapping to the full height of the work area is not a resize. A popup that already had the full height can still get a new width.
 - Per-site sizes stay on the device, are never saved from incognito, and can be cleared with one button.
 
 ### Closing
@@ -97,7 +97,7 @@ Auto-close as a whole is an option, default on. Focus events caused by opening a
 
 ### Popup actions
 
-**ACT-1 Promote.** Turns a popup into a normal tab, keeping page state. Available by the toggle hotkey, the popup's context menu, and maximizing the popup (option, default on). The tab goes to the source window if it is still open, otherwise the last focused normal window, otherwise a new window, and becomes active.
+**ACT-1 Promote.** Turns a popup into a normal tab, keeping page state. Available by the toggle hotkey, the popup's context menu, and maximizing the popup (option, default on). The tab goes to the source window if it is still open, otherwise the last focused normal window, otherwise a new window, and becomes active. An incognito tab only goes to incognito windows.
 
 **ACT-2 Pin.** Toggles by hotkey or the popup's context menu. A pinned popup shows 📌 at the start of its window title, and keeps it when the page changes its title or navigates.
 
@@ -117,7 +117,7 @@ Auto-close as a whole is an option, default on. Focus events caused by opening a
 | Reopen last closed popup | Alt+Z |
 
 - The options page records a hotkey by pressing it, and can clear one or reset it to default.
-- A hotkey needs Ctrl, Alt or Meta, or is a function key. AltGr combinations are not matched, so typing special characters keeps working.
+- A hotkey needs Ctrl, Alt or Meta, or is a function key. AltGr combinations are not matched, so typing special characters keeps working. Windows reports AltGr as Ctrl+Alt, so a hotkey cannot have both.
 - The same combination cannot be assigned twice; the options page names the conflict.
 - Pin, and the popup half of the toggle, only act on Poplet's own popups.
 - The options page states where hotkeys cannot work: browser pages, the extension stores, and while the address bar has focus. The context menu and toolbar icon are the way in there.

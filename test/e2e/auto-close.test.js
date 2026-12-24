@@ -1,4 +1,4 @@
-const { test, expect, windows, popups, focusWindow, openLinkPopup } = require('./fixtures.js');
+const { test, expect, windows, popups, popupIds, focusWindow, ready, openLinkPopup } = require('./fixtures.js');
 
 let normalId;
 
@@ -50,6 +50,31 @@ test('CLOSE-1: auto-close can be turned off', async ({ page, site, worker, optio
   await focusWindow(worker, normalId);
   await page.waitForTimeout(300);
   expect(await popups(worker)).toHaveLength(1);
+});
+
+test('CLOSE-1, CLOSE-3, OPEN-3: going back closes a link popup and leaves a page popup open', async ({ context, page, site, worker }) => {
+  const source = await context.newPage(); // keeps the source window open
+  await source.goto(`${site}/source`);
+  await page.bringToFront();
+  await page.keyboard.press('Alt+P');
+  await expect.poll(() => popupIds(worker)).toHaveLength(1);
+  const [pageId] = await popupIds(worker);
+  await ready(source);
+  await openLinkPopup(source, worker, `${site}/one`);
+  await focusWindow(worker, normalId);
+  await expect.poll(() => popupIds(worker)).toEqual([pageId]);
+  await page.waitForTimeout(300);
+  expect(await popups(worker)).toMatchObject([{ id: pageId, url: `${site}/source` }]);
+});
+
+test('CLOSE-1, ACT-1: a promoted link popup stays open as a tab when its window gets focus, and the others close', async ({ page, site, worker }) => {
+  await openLinkPopup(page, worker, `${site}/one`);
+  const { popup } = await openLinkPopup(page, worker, `${site}/two`);
+  await popup.keyboard.press('Alt+P');
+  await expect.poll(() => popupIds(worker)).toHaveLength(1);
+  await focusWindow(worker, normalId);
+  await expect.poll(() => popups(worker)).toEqual([]);
+  expect(await worker.evaluate(async () => (await chrome.tabs.query({})).map(({ url }) => url))).toEqual([`${site}/source`, `${site}/two`]);
 });
 
 for (const kept of [true, false]) {
