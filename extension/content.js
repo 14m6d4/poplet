@@ -9,10 +9,21 @@ chrome.storage.onChanged.addListener((changes, area) => {
   if (area === 'sync') loadSettings();
 });
 
+// Whether this trigger may act on the event.
+function mayTrigger(name, event) {
+  // runtime.id is gone in pages that outlive an update of the extension: leave the event alone there.
+  return Boolean(settings?.[name] && event.isTrusted && chrome.runtime?.id && !isBlockedHere());
+}
+
+// SITE-1: a frame counts as its own site and as that of every page around it. about:blank and srcdoc have no
+// site of their own, and origin gives that of the page that wrote them.
+function isBlockedHere() {
+  return isBlockedSite(settings.blockedSites, [location.origin, origin, ...location.ancestorOrigins]);
+}
+
 // On window in the capture phase from document start, so this runs before any handler of the site.
 window.addEventListener('click', (event) => {
-  // runtime.id is gone in pages that outlive an update of the extension: leave the click alone there.
-  if (!settings?.modifierClick || !event.isTrusted || !chrome.runtime?.id || !isModifierHeld(event)) return;
+  if (!mayTrigger('modifierClick', event) || !isModifierHeld(event)) return;
   const url = targetUrl(pathOf(event));
   if (!url) return;
   event.preventDefault();

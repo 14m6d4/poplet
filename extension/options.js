@@ -13,6 +13,7 @@ async function showSettings(names) {
   for (const control of form.querySelectorAll('[name]')) {
     if (!names.includes(control.name) || control.name in unsaved || control.name === editing) continue;
     if (control.name === 'engines') showEngines(settings.engines);
+    else if (control.name === 'blockedSites') showSites(settings.blockedSites);
     else if (control.type === 'checkbox') control.checked = settings[control.name];
     else control.value = settings[control.name];
   }
@@ -31,6 +32,7 @@ form.addEventListener('change', ({ target }) => {
   if (showing) return;
   // The fields of an engine have no setting of their own: the list is one.
   if (target.closest('#engines')) return saveEngines();
+  if (target === siteInput) return;
   if (!target.reportValidity()) return;
   editing = undefined;
   const value = { checkbox: target.checked, number: target.valueAsNumber }[target.type] ?? target.value;
@@ -154,6 +156,59 @@ form.elements.engines.addEventListener('click', ({ target }) => {
   if (target.value !== 'add') saveEngines();
   // Moving a row takes the focus from its button.
   focus.focus();
+});
+
+const siteInput = document.getElementById('site');
+const siteList = document.getElementById('sites');
+const shownSites = () => [...siteList.children].map((row) => row.dataset.site);
+
+function siteRow(site) {
+  const row = document.createElement('li');
+  row.dataset.site = site;
+  const button = Object.assign(document.createElement('button'), { type: 'button', value: 'remove', textContent: 'Remove' });
+  button.setAttribute('aria-label', `Remove ${site}`);
+  row.append(site, ' ', button);
+  return row;
+}
+
+function showSites(sites) {
+  // Not after a write of this page: that would take the focus.
+  if (JSON.stringify(sites) !== JSON.stringify(shownSites())) siteList.replaceChildren(...sites.map(siteRow));
+}
+
+function saveSites() {
+  showSiteMessage('');
+  // The browser refuses a list of more than 8 KB.
+  chrome.storage.sync.set({ blockedSites: shownSites() })
+    .catch((error) => showSiteMessage(`The blocked sites are not saved: ${error.message}`));
+}
+
+function showSiteMessage(text) {
+  document.getElementById('site-message').textContent = text;
+}
+
+function addSite() {
+  const site = siteOf(siteInput.value);
+  siteInput.focus();
+  if (!site) return showSiteMessage(`“${siteInput.value}” is not a hostname, such as example.com.`);
+  if (shownSites().includes(site)) return showSiteMessage(`${site} is already in the list.`);
+  siteList.append(siteRow(site));
+  siteInput.value = '';
+  saveSites();
+}
+
+form.elements.blockedSites.addEventListener('click', ({ target }) => {
+  if (target.value === 'add') addSite();
+  if (target.value !== 'remove') return;
+  const row = target.closest('li');
+  const next = row.nextElementSibling ?? row.previousElementSibling;
+  row.remove();
+  (next?.querySelector('button') ?? siteInput).focus();
+  saveSites();
+});
+
+siteInput.addEventListener('keydown', (event) => {
+  if (event.key === 'Enter' && !event.isComposing) addSite();
 });
 
 form.addEventListener('submit', (event) => event.preventDefault());
