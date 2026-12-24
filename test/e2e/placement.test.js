@@ -92,6 +92,33 @@ test('POS-2, SET-1: holding an arrow key stores the size it ends at, and the nex
   await expect(width).toHaveValue('1200');
 });
 
+test('POS-2, SET-1: a size typed right after an arrow key step is stored as typed', async ({ options }) => {
+  const width = options.getByLabel('Default width');
+  await expect(width).toHaveValue('900');
+  await width.press('ArrowUp');
+  await width.press('ControlOrMeta+A');
+  // Slow enough that the step is stored between two digits.
+  await width.pressSequentially('1200', { delay: 200 });
+  await stored(options, { defaultWidth: 901 });
+  await expect(width).toHaveValue('1200');
+  await width.blur();
+  await stored(options, { defaultWidth: 1200 });
+  await expect(width).toHaveValue('1200');
+});
+
+test('POS-2, SET-1: a size that changes elsewhere waits until the field is no longer edited', async ({ options }) => {
+  const width = options.getByLabel('Default width');
+  await expect(width).toHaveValue('900');
+  await width.press('End');
+  await width.press('Backspace');
+  await options.evaluate(() => chrome.storage.sync.set({ defaultWidth: 700 }));
+  await options.waitForTimeout(500);
+  await expect(width).toHaveValue('90');
+  await width.press('0');
+  await width.blur();
+  await expect(width).toHaveValue('700');
+});
+
 test('POS-2, SET-1: a size changed just before the options page closes is stored', async ({ options, worker }) => {
   const width = options.getByLabel('Default width');
   await expect(width).toHaveValue('900');
