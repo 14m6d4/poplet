@@ -127,6 +127,14 @@ for (const stops of [false, true]) {
   });
 }
 
+for (const capture of [false, true]) {
+  test(`OPEN-1: a drop opens a popup when the page only stops the dragover event while it ${capture ? 'goes down' : 'bubbles'}`, async ({ page, site, worker }) => {
+    await page.evaluate((options) => document.body.addEventListener('dragover', (event) => event.stopPropagation(), options), { capture });
+    await dragAndDrop(page, await link(page), 200);
+    await expect.poll(() => popups(worker)).toMatchObject([{ url: `${site}/target` }]);
+  });
+}
+
 test('OPEN-1: a drop on a text field goes into the field', async ({ page, site, worker }) => {
   await page.evaluate(() => { document.querySelector('p').insertAdjacentHTML('afterend', '<p><textarea></textarea></p>'); });
   const from = await link(page);
