@@ -1,4 +1,4 @@
-const { test, expect, windows, popups, focusWindow, ready, openLinkPopup, popupIds, addFrame } = require('./fixtures.js');
+const { headed, test, expect, windows, popups, focusWindow, ready, openLinkPopup, popupIds, addFrame } = require('./fixtures.js');
 
 let normalId;
 
@@ -7,14 +7,28 @@ test.beforeEach(async ({ page, site, worker }) => {
   normalId = (await windows(worker))[0].id;
 });
 
-// Reports focus on the normal window as soon as a tab is created, as Edge does (PRD, "Verified on Edge").
+// Gives the normal window the focus as soon as a tab is created, as the browser does by itself in visible windows
+// (PRD, "Verified on Edge").
 function focusNormalWithNextTab(worker) {
+  if (headed) return;
   return worker.evaluate((windowId) => {
     chrome.tabs.onCreated.addListener(function listener() {
       chrome.tabs.onCreated.removeListener(listener);
+      globalThis.focusedId = windowId;
+      const { update } = chrome.windows;
+      chrome.windows.update = (id, changes) => {
+        if (changes.focused) globalThis.focusedId = id;
+        return update(id, changes);
+      };
       chrome.windows.onFocusChanged.dispatch(windowId);
     });
   }, normalId);
+}
+
+// The window with the focus. Headless Chromium gives it to all of them, so there it is the last one that got it
+// since focusNormalWithNextTab.
+function focusedWindow(worker) {
+  return worker.evaluate(async () => globalThis.focusedId ?? (await chrome.windows.getLastFocused()).id);
 }
 
 function tabsOf(worker, windowId) {
@@ -31,6 +45,8 @@ test('OPEN-4: a tab that a popup opens by script becomes a link popup, and the f
   expect(await popupIds(worker)).toContain(id);
   expect(await popup.evaluate(() => child.location.pathname)).toBe('/two');
   expect(await tabsOf(worker, normalId)).toHaveLength(1);
+  expect(await focusedWindow(worker)).not.toBe(id);
+  if (headed) expect(await popupIds(worker)).toContain(await focusedWindow(worker));
 
   await focusWindow(worker, normalId);
   await expect.poll(() => popups(worker)).toEqual([]);
@@ -74,14 +90,27 @@ test('OPEN-4, CLOSE-1: a tab that closes at once does not make its popup close, 
   const { popup, id } = await openLinkPopup(page, worker, `${site}/one`);
   await stopWorker();
   await popup.evaluate(() => { const child = window.open('/two'); setTimeout(() => child.close(), 0); });
-  // A worker that is just starting can run focusWindow before the browser tells it of the tab, unlike a real focus.
-  await expect.poll(() => worker.evaluate(async () => (await chrome.storage.session.get('popupTabCreatedAt')).popupTabCreatedAt)).toBeTruthy();
-  await focusWindow(worker, normalId);
+  if (!headed) {
+    // A worker that is just starting can run focusWindow before the browser tells it of the tab, unlike a real focus.
+    await expect.poll(() => worker.evaluate(async () => (await chrome.storage.session.get('popupTab')).popupTab?.createdAt)).toBeTruthy();
+    await focusWindow(worker, normalId);
+  }
   await page.waitForTimeout(300);
   expect(await popups(worker)).toMatchObject([{ id }]);
 
   await focusWindow(worker, normalId);
   await expect.poll(() => popups(worker)).toEqual([]);
+});
+
+test('OPEN-4, CLOSE-1: a tab that closes at once leaves the focus to the popup that had it', async ({ page, site, worker }) => {
+  await openLinkPopup(page, worker, `${site}/one`);
+  const { popup, id } = await openLinkPopup(page, worker, `${site}/two`);
+  await focusWindow(worker, id);
+  await focusNormalWithNextTab(worker);
+  await popup.evaluate(() => { window.open('/three').close(); });
+  await page.waitForTimeout(500);
+  expect(await popups(worker)).toHaveLength(2);
+  expect(await focusedWindow(worker)).toBe(id);
 });
 
 test('OPEN-4: two tabs opened in one go both become link popups, with the service worker stopped', async ({ page, site, worker, options, stopWorker }) => {
@@ -126,6 +155,7 @@ test('OPEN-4, CLOSE-1: a tab the user opens while auto-close is closing a popup 
 });
 
 test('OPEN-4: a tab the user opens while a popup is open stays a tab', async ({ page, site, worker }) => {
+  await worker.evaluate(() => chrome.storage.sync.set({ autoClose: false })); // the tab gives the normal window the focus
   const { id } = await openLinkPopup(page, worker, `${site}/one`);
   await worker.evaluate(([windowId, url]) => chrome.tabs.create({ windowId, url }), [normalId, `${site}/two`]);
   await page.waitForTimeout(300);
@@ -147,15 +177,32 @@ for (const [name, click] of Object.entries({
   'middle click': { button: 'middle' },
   'Ctrl+click': { modifiers: ['Control'] },
 })) {
-  test(`OPEN-4: ${name} in a popup opens a tab in the normal window and closes nothing`, async ({ page, site, worker }) => {
-    const { popup } = await openLinkPopup(page, worker, `${site}/popup.html`);
+  test(`OPEN-4: ${name} in a popup opens a tab in the normal window, closes nothing and leaves the popup the focus`, async ({ page, site, worker }) => {
+    const { popup, id } = await openLinkPopup(page, worker, `${site}/popup.html`);
+    await focusWindow(worker, id);
     await focusNormalWithNextTab(worker);
     await popup.click('#plain', click);
     await expect.poll(() => tabsOf(worker, normalId)).toMatchObject([{}, { url: `${site}/target`, active: false }]);
     await page.waitForTimeout(300);
     expect(await popups(worker)).toMatchObject([{ url: `${site}/popup.html` }]);
+    // Otherwise a click in the normal window gives no focus event, and the popup never closes.
+    expect(await focusedWindow(worker)).toBe(id);
   });
 }
+
+test('ACT-4, OPEN-4: the source page stays dimmed when a middle click in its popup opens a tab', async ({ page, site, worker }) => {
+  const cover = page.locator('html > [popover]');
+  const { popup } = await openLinkPopup(page, worker, `${site}/popup.html`);
+  await expect(cover).toHaveCount(1);
+  await focusNormalWithNextTab(worker);
+  await popup.click('#plain', { button: 'middle' });
+  await expect.poll(() => tabsOf(worker, normalId)).toHaveLength(2);
+  await page.waitForTimeout(300);
+  await expect(cover).toHaveCount(1);
+
+  await focusWindow(worker, normalId);
+  await expect(cover).toHaveCount(0);
+});
 
 for (const [name, setUp] of Object.entries({
   'the modifier is another key': (options) => options.getByRole('combobox', { name: 'Modifier' }).selectOption('Alt'),
@@ -211,6 +258,7 @@ test('OPEN-4, CLOSE-1: only the first focus within a second of the new tab is no
   await focusNormalWithNextTab(worker);
   await popup.click('#plain', { button: 'middle' });
   await expect.poll(() => tabsOf(worker, normalId)).toHaveLength(2);
+  await page.waitForTimeout(300); // no user is back before the browser has moved the focus
   await focusWindow(worker, normalId);
   await expect.poll(() => popups(worker)).toEqual([]);
 
@@ -222,6 +270,7 @@ test('OPEN-4, CLOSE-1: only the first focus within a second of the new tab is no
 });
 
 test('OPEN-4, CLOSE-4: a foreign popup, and what it opens, is left alone', async ({ context, page, site, worker }) => {
+  await worker.evaluate(() => chrome.storage.sync.set({ autoClose: false })); // the tab gives the normal window the focus
   const { popup } = await openLinkPopup(page, worker, `${site}/one`);
   const opened = context.waitForEvent('page');
   await popup.evaluate(() => { window.open('/sign-in', '', 'width=400,height=300,left=50,top=60'); });

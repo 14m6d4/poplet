@@ -136,7 +136,8 @@ function takeDrop(event) {
   // the event was stopped.
   const isLast = event.cancelBubble || (event.currentTarget === window && event.eventPhase === Event.BUBBLING_PHASE);
   if (!isLast) return;
-  if (!dragged || !mayTrigger('drag', event) || event.defaultPrevented || distance(dragged, event) < 50) return;
+  if (!dragged || !mayTrigger('drag', event) || distance(dragged, event) < 50) return;
+  if (event.defaultPrevented && event.dataTransfer.dropEffect !== 'none') return;
   // The browser itself drops into text fields.
   if (pathOf(event)[0].matches?.(':read-write')) return;
   event.preventDefault();
@@ -210,6 +211,8 @@ chrome.runtime.onMessage.addListener((message) => {
   if (message.type !== 'doubleTap' || !hover || mouseUsedAt > message.since || !mayTrigger('doubleTap', hover)) return;
   // By position, because the page can have scrolled since the pointer moved.
   const path = pathInside([document], hover);
+  // The pointer is in that iframe, which knows better what is under it.
+  if (path[0].contentWindow) return;
   const url = targetUrl(path);
   const text = !url && isOnSelection(path[0], hover) && selectedText();
   if (url || text) openTarget({ url, text }, hover);
