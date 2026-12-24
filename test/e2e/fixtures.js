@@ -281,6 +281,7 @@ const linkPlaces = {
   'an SVG link': (page) => pointOn(page.locator('#svg-link')),
   'a link in open shadow DOM': (page) => pointOn(page.locator('#open-shadow-link')),
   'a link in closed shadow DOM': (page) => pointOn(page.locator('#closed-shadow')),
+  'a link around the slot of a closed web component': (page) => pointOn(page.locator('#closed-card b')),
   'a link in an iframe': (page) => pointOn(page.frameLocator('#same-origin').locator('#link')),
   'a link in a cross-origin iframe': (page) => pointOn(page.frameLocator('#cross-origin').locator('#link')),
   'a link in a srcdoc iframe': (page) => pointOn(page.frameLocator('#srcdoc').locator('#link')),
