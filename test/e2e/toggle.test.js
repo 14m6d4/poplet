@@ -2,7 +2,6 @@ const { test, expect, windows, popups, focusWindow, ready } = require('./fixture
 
 test.beforeEach(async ({ page, site, worker }) => {
   await page.goto(`${site}/form.html`);
-  await ready(page);
 });
 
 test('OPEN-3, ACT-1: toggling a page there and back keeps its form input and JavaScript state', async ({ context, page, site, worker }) => {
