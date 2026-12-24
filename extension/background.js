@@ -12,8 +12,8 @@ chrome.windows.onRemoved.addListener((windowId) => {
   updateFocusOrder((ids) => ids.filter((id) => id !== windowId));
 });
 
-chrome.windows.onBoundsChanged.addListener(async ({ id, state }) => {
-  if (state !== 'maximized' || !(await loadSettings()).promoteOnMaximize) return;
+chrome.windows.onBoundsChanged.addListener(async ({ id }) => {
+  if ((await settledWindow(id))?.state !== 'maximized' || !(await loadSettings()).promoteOnMaximize) return;
   const [tab] = await chrome.tabs.query({ windowId: id });
   if (tab) promote(tab);
 });
@@ -170,14 +170,19 @@ async function setDimming(tabId, isDimmed) {
   await chrome.tabs.sendMessage(tabId, { type: 'dim', amount: isDimmed && dim ? dimAmount : 0 }, { frameId: 0 }).catch(() => {});
 }
 
+// The window once a change of its bounds is complete, or undefined if it is closed by then. A drag
+// reports every step, and on Linux the event can come before the change of state that belongs to it.
+async function settledWindow(id) {
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  return chrome.windows.get(id).catch(() => undefined);
+}
+
 // Saves the size of a popup that the user resized, by the site it shows or as the default size.
 async function rememberSize({ id, type, width, height }) {
   if (type !== 'popup') return;
   const [tab] = await chrome.tabs.query({ windowId: id });
-  // A drag reports every step: wait until the popup keeps its size.
-  // shortcut: a popup closed within this time is not saved, keep the last step in its record if that matters.
-  await new Promise((resolve) => setTimeout(resolve, 300));
-  const popup = await chrome.windows.get(id).catch(() => undefined);
+  // shortcut: a popup closed before it settles is not saved, keep the last step in its record if that matters.
+  const popup = await settledWindow(id);
   if (popup?.width !== width || popup.height !== height) return;
 
   const { workArea } = displayOf(await chrome.system.display.getInfo(), popup);

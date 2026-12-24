@@ -99,8 +99,27 @@ test('ACT-1: maximizing leaves a popup alone when its option is off', async ({ p
   await openLinkPopup(page, worker);
   const [{ id }] = await popups(worker);
   await worker.evaluate((popupId) => chrome.windows.update(popupId, { state: 'maximized' }), id);
-  await page.waitForTimeout(500);
+  await page.waitForTimeout(1000);
   expect(await popups(worker)).toMatchObject([{ id }]);
+});
+
+test('ACT-1: resizing a popup to the whole work area or restoring a maximized one does not promote it', async ({ page, options, worker }) => {
+  const promote = options.getByLabel('Maximizing a popup turns it into a tab');
+  await openLinkPopup(page, worker);
+  const [{ id }] = await popups(worker);
+  const change = (update) => worker.evaluate(([popupId, update]) => chrome.windows.update(popupId, update), [id, update]);
+  await change({ left: 0, top: 0, width: 1920, height: 1080 });
+  await page.waitForTimeout(1000);
+  expect(await popups(worker)).toMatchObject([{ id, width: 1920, height: 1080 }]);
+
+  await change({ left: 100, top: 100, width: 700, height: 500 });
+  await promote.uncheck();
+  await change({ state: 'maximized' });
+  await page.waitForTimeout(1000);
+  await promote.check();
+  await change({ state: 'normal' });
+  await page.waitForTimeout(1000);
+  expect(await popups(worker)).toMatchObject([{ id, width: 700, height: 500 }]);
 });
 
 test('OPEN-3: with the option on, the page is duplicated and the original tab stays', async ({ page, site, options, worker }) => {
@@ -126,7 +145,7 @@ test('KEY-1, CLOSE-4: the hotkey and maximizing do nothing to a foreign popup', 
   await signIn.waitForTimeout(500);
   expect(await popups(worker)).toEqual(before);
   await worker.evaluate((id) => chrome.windows.update(id, { state: 'maximized' }), before[0].id);
-  await signIn.waitForTimeout(500);
+  await signIn.waitForTimeout(1000);
   expect(await popups(worker)).toMatchObject([{ id: before[0].id, url: `${site}/sign-in` }]);
 });
 
