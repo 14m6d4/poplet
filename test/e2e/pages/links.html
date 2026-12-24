@@ -3,7 +3,11 @@
 <title>Links</title>
 <script>
   window.clicks = [];
-  document.addEventListener('click', (event) => clicks.push(event.target.id));
+  document.addEventListener('click', (event) => {
+    clicks.push(event.target.id);
+    // The browser would hand the address to the mail app of whoever runs the tests.
+    if (event.target.id === 'mailto') event.preventDefault();
+  });
 </script>
 <p><a id="link" href="/target">Link</a></p>
 <p><a id="image-link" href="/target"><img id="linked-image" src="/image.svg" width="40" height="40" alt=""></a></p>
