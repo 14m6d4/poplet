@@ -44,7 +44,7 @@ async function onFocus(windowId, focusedAt) {
   // First of all, so that a popup which is still opening is not among them.
   const popups = await getPopups();
   await inOrder(async () => {
-    if ((await chrome.windows.get(windowId)).type === 'popup') {
+    if ((await chrome.windows.get(windowId)).type !== 'normal') {
       const tabs = await chrome.tabs.query({ active: true, windowType: 'normal' });
       return updateStored(chrome.storage.session, 'activeTabIds', [], () => tabs.map((tab) => tab.id));
     }
