@@ -49,6 +49,26 @@ for (const stopped of [false, true]) {
   });
 }
 
+test('OPEN-4: a tab becomes a link popup when its opener is gone before it can be looked up', async ({ page, site, worker }) => {
+  const { id } = await openLinkPopup(page, worker, `${site}/one`);
+  // Edge leaves openerTabId out of tabs.onCreated, and a tab forgets its opener when that one closes.
+  await worker.evaluate(async ([popupId, windowId, url]) => {
+    const tab = await chrome.tabs.create({ windowId, url });
+    chrome.tabs.onRemoved.addListener(() => chrome.tabs.onCreated.dispatch(tab));
+    await chrome.windows.remove(popupId);
+  }, [id, normalId, `${site}/two`]);
+  await expect.poll(() => popups(worker)).toMatchObject([{ url: `${site}/two` }]);
+  await expect.poll(() => tabsOf(worker, normalId)).toEqual([{ url: `${site}/source`, active: true }]);
+});
+
+test('OPEN-4: a tab the user opens while a popup is open stays a tab', async ({ page, site, worker }) => {
+  const { id } = await openLinkPopup(page, worker, `${site}/one`);
+  await worker.evaluate(([windowId, url]) => chrome.tabs.create({ windowId, url }), [normalId, `${site}/two`]);
+  await page.waitForTimeout(300);
+  expect(await popupIds(worker)).toEqual([id]);
+  expect(await tabsOf(worker, normalId)).toHaveLength(2);
+});
+
 test('OPEN-4: the normal window keeps showing the tab it showed', async ({ context, page, site, worker }) => {
   await (await context.newPage()).goto(`${site}/other`);
   await context.newPage();
