@@ -13,6 +13,16 @@ chrome.windows.onRemoved.addListener((windowId) => {
   updatePopups(({ [windowId]: closed, ...others }) => others);
 });
 
+chrome.windows.onBoundsChanged.addListener(async ({ id, state }) => {
+  if (state !== 'maximized' || !(await loadSettings()).promoteOnMaximize) return;
+  const [tab] = await chrome.tabs.query({ windowId: id });
+  if (tab) promote(tab);
+});
+
+async function loadSettings() {
+  return readSettings(await chrome.storage.sync.get());
+}
+
 // Open popups by window id: { kind: 'link', sourceWindowId }. A popup that is not in here is foreign.
 function updatePopups(change) {
   return updateStored(chrome.storage.session, 'popups', {}, change);
@@ -25,7 +35,9 @@ async function toggle(tab) {
 // Turns a tab of a normal window into a page popup.
 async function openPage(tab) {
   if ((await chrome.windows.get(tab.windowId)).type !== 'normal') return;
-  await openPopup({ tabId: tab.id }, 'page', tab);
+  const { duplicatePage } = await loadSettings();
+  const { id } = duplicatePage ? await chrome.tabs.duplicate(tab.id) : tab;
+  await openPopup({ tabId: id }, 'page', tab);
 }
 
 // Moves the tab of a popup into a normal window. Resolves false when the tab is not in a popup.
@@ -37,10 +49,27 @@ async function promote(tab) {
     return others;
   });
   if (!popup) return false;
-  await chrome.tabs.move(tab.id, { windowId: popup.sourceWindowId, index: -1 });
-  await chrome.tabs.update(tab.id, { active: true });
-  await chrome.windows.update(popup.sourceWindowId, { focused: true });
+  const windowId = await homeOf(popup, tab.incognito);
+  if (windowId === undefined) {
+    await chrome.windows.create({ tabId: tab.id, incognito: tab.incognito });
+  } else {
+    await chrome.tabs.move(tab.id, { windowId, index: -1 });
+    await chrome.tabs.update(tab.id, { active: true });
+    await chrome.windows.update(windowId, { focused: true });
+  }
   return true;
+}
+
+// The open window a promoted tab goes to: the source window, otherwise the last focused normal one.
+async function homeOf({ sourceWindowId }, incognito) {
+  const normal = { windowTypes: ['normal'] };
+  const open = (await chrome.windows.getAll(normal))
+    .filter((window) => window.incognito === incognito).map(({ id }) => id);
+  if (open.includes(sourceWindowId)) return sourceWindowId;
+  const last = await chrome.windows.getLastFocused(normal).catch(() => undefined); // rejects when there is none
+  // shortcut: when the last focused window is on the other side of incognito, the newest one on this
+  // side stands in, because the browser tells no more about the order; track focus if that matters.
+  return open.includes(last?.id) ? last.id : open.at(-1);
 }
 
 // Opens a popup that shows { url }, or takes over the live tab { tabId }.

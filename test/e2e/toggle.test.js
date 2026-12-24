@@ -23,6 +23,111 @@ test('OPEN-3, ACT-1: toggling a page there and back keeps its form input and Jav
   await other.close();
 });
 
+test('ACT-1: a promoted link popup goes to its source window, not to the last focused one', async ({ page, site, worker }) => {
+  const [source] = await windows(worker);
+  const popup = await openLinkPopup(page, worker);
+  await openWindow(worker, `${site}/later`);
+  await promoteByHotkey(popup, worker);
+  await expect.poll(() => activeTab(worker, source.id)).toBe(`${site}/target`);
+});
+
+test('ACT-1: without its source window a popup goes to the last focused normal window', async ({ page, site, worker }) => {
+  const [source] = await windows(worker);
+  await openWindow(worker, `${site}/earlier`);
+  const last = await openWindow(worker, `${site}/last`);
+  const popup = await openLinkPopup(page, worker);
+  await worker.evaluate((id) => chrome.windows.remove(id), source.id);
+  await promoteByHotkey(popup, worker);
+  await expect.poll(() => activeTab(worker, last)).toBe(`${site}/target`);
+});
+
+test('ACT-1: a page that was the only tab of the only window comes back in a new window', async ({ page, site, worker }) => {
+  const [source] = await windows(worker);
+  await page.keyboard.press('Alt+P');
+  await expect.poll(async () => (await windows(worker)).map(({ type }) => type)).toEqual(['popup']);
+  await page.keyboard.press('Alt+P');
+  await expect.poll(() => windows(worker)).toMatchObject([{ type: 'normal', url: `${site}/form.html` }]);
+  expect((await windows(worker))[0].id).not.toBe(source.id);
+});
+
+test('ACT-1, CLOSE-4: promoting leaves no record of the popup', async ({ page, worker }) => {
+  const popup = await openLinkPopup(page, worker);
+  await promoteByHotkey(popup, worker);
+  await expect.poll(() => worker.evaluate(async () => (await chrome.storage.session.get('popups')).popups)).toEqual({});
+});
+
+test('ACT-1: maximizing a popup promotes it, also after the service worker was stopped', async ({ page, site, options, worker, stopWorker }) => {
+  const [source] = await windows(worker);
+  await openLinkPopup(page, worker);
+  const [{ id }] = await popups(worker);
+  await stopWorker();
+  // From the options page, so that only the browser's event can start the worker again.
+  await options.evaluate((popupId) => chrome.windows.update(popupId, { state: 'maximized' }), id);
+  await expect.poll(() => popups(options)).toEqual([]);
+  await expect.poll(() => activeTab(options, source.id)).toBe(`${site}/target`);
+});
+
+test('ACT-1: maximizing leaves a popup alone when its option is off', async ({ page, options, worker }) => {
+  const promote = options.getByLabel('Maximizing a popup turns it into a tab');
+  await expect(promote).toBeChecked();
+  await promote.uncheck();
+  await openLinkPopup(page, worker);
+  const [{ id }] = await popups(worker);
+  await worker.evaluate((popupId) => chrome.windows.update(popupId, { state: 'maximized' }), id);
+  await page.waitForTimeout(500);
+  expect(await popups(worker)).toMatchObject([{ id }]);
+});
+
+test('OPEN-3: with the option on, the page is duplicated and the original tab stays', async ({ page, site, options, worker }) => {
+  const [source] = await windows(worker);
+  const duplicate = options.getByLabel('Duplicate the page instead of moving its tab');
+  await expect(duplicate).not.toBeChecked();
+  await duplicate.check();
+  await page.bringToFront();
+  await page.fill('#text', 'still here');
+  await page.keyboard.press('Alt+P');
+  await expect.poll(() => popups(worker)).toMatchObject([{ url: `${site}/form.html` }]);
+  await expect.poll(() => activeTab(worker, source.id)).toBe(`${site}/form.html`);
+  expect(await page.inputValue('#text')).toBe('still here');
+});
+
+test('KEY-1, CLOSE-4: the hotkey and maximizing do nothing to a foreign popup', async ({ context, page, site, worker }) => {
+  const opened = context.waitForEvent('page');
+  await page.evaluate(() => { open('/sign-in', '', 'popup,width=400,height=400'); });
+  const signIn = await opened;
+  await signIn.waitForURL('**/sign-in');
+  const before = await popups(worker);
+  await signIn.keyboard.press('Alt+P');
+  await signIn.waitForTimeout(500);
+  expect(await popups(worker)).toEqual(before);
+  await worker.evaluate((id) => chrome.windows.update(id, { state: 'maximized' }), before[0].id);
+  await signIn.waitForTimeout(500);
+  expect(await popups(worker)).toMatchObject([{ id: before[0].id, url: `${site}/sign-in` }]);
+});
+
+// Opens a link popup from the page and gives its Playwright page.
+async function openLinkPopup(page, worker) {
+  await page.bringToFront();
+  await page.frameLocator('#frame').locator('#link').click({ modifiers: ['Shift'] });
+  let popup;
+  await expect.poll(() => {
+    popup = page.context().pages().find((opened) => opened.url().endsWith('/target'));
+    return Boolean(popup);
+  }).toBe(true);
+  await popup.waitForLoadState();
+  await expect.poll(() => worker.evaluate(async () => Object.keys((await chrome.storage.session.get('popups')).popups ?? {}))).toHaveLength(1);
+  return popup;
+}
+
+async function promoteByHotkey(popup, worker) {
+  await popup.keyboard.press('Alt+P');
+  await expect.poll(() => popups(worker)).toEqual([]);
+}
+
+function openWindow(worker, url) {
+  return worker.evaluate(async (target) => (await chrome.windows.create({ url: target })).id, url);
+}
+
 function activeTab(worker, windowId) {
   return worker.evaluate(async (id) => (await chrome.tabs.query({ windowId: id, active: true }))[0]?.url, windowId);
 }
