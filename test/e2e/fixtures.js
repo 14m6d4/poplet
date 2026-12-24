@@ -309,4 +309,4 @@ async function ready(page, { inPopup = false } = {}) {
   await session.detach();
 }
 
-module.exports = { test, expect, windows, popups, focusWindow, clickMenu, ready, openLinkPopup, newPopupId, popupIds, addFrame, pointOn, linkPlaces, useEngines, searches, icon };
+module.exports = { headed, test, expect, windows, popups, focusWindow, clickMenu, ready, openLinkPopup, newPopupId, popupIds, addFrame, pointOn, linkPlaces, useEngines, searches, icon };
