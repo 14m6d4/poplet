@@ -12,6 +12,9 @@ test('SET-1: an empty store gives the documented defaults', () => {
   assert.equal(settings.defaultHeight, 900);
   assert.equal(settings.dim, true);
   assert.equal(settings.dimAmount, 20);
+  assert.equal(settings.autoClose, true);
+  assert.equal(settings.keepAudible, true);
+  assert.equal(settings.closeOnEsc, true);
 });
 
 test('SET-1: stored values win over the defaults', () => {
