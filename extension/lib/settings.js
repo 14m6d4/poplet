@@ -1,9 +1,15 @@
+// The browser loads url.js before this file, node does not.
+if (typeof require === 'function') Object.assign(globalThis, require('./url.js'));
+
 const isBoolean = (value) => typeof value === 'boolean';
 const isOneOf = (...values) => (value) => values.includes(value);
 // As hotkeyOf writes them. An empty one is a hotkey the user cleared.
 const isHotkey = (value) => value === ''
   || (typeof value === 'string' && /^(((Ctrl|Alt)\+(Meta\+)?|Meta\+)(Shift\+)?[A-Z0-9]\w*|(Shift\+)?F\d+)$/.test(value));
 const isIntegerFrom = (min, max = Infinity) => (value) => Number.isInteger(value) && value >= min && value <= max;
+
+// An empty list is the user's choice: then nothing searches.
+const isEngineList = (value) => Array.isArray(value) && value.every((engine) => engine && !engineError(engine));
 
 // No browser window is much smaller than this.
 const MIN_SIZE = 200;
@@ -15,6 +21,16 @@ const SETTINGS = {
   duplicatePage: { fallback: false, isValid: isBoolean },
   promoteOnMaximize: { fallback: true, isValid: isBoolean },
   hotkeyToggle: { fallback: 'Alt+P', isValid: isHotkey },
+  hotkeySearch: { fallback: 'Alt+S', isValid: isHotkey },
+  engines: {
+    fallback: [
+      { name: 'Google', url: 'https://www.google.com/search?q=%s' },
+      { name: 'Google Translate', url: 'https://translate.google.com/?sl=auto&text=%s&op=translate' },
+    ],
+    isValid: isEngineList,
+  },
+  contextMenu: { fallback: true, isValid: isBoolean },
+  toolbarIcon: { fallback: 'options', isValid: isOneOf('options', 'page', 'search') },
   position: {
     fallback: 'pointer',
     isValid: isOneOf('pointer', 'centre', 'top', 'bottom', 'left', 'right', 'top-left', 'top-right', 'bottom-left', 'bottom-right'),

@@ -6,4 +6,17 @@ function hostnameOf(url) {
   return URL.parse(url)?.hostname;
 }
 
-if (typeof module === 'object') module.exports = { hostnameOf, isWebUrl };
+// The address that searches an engine for this text. Split, because String.replace would expand $& and
+// $' in the text.
+function engineUrl(template, text) {
+  return template.split('%s').join(encodeURIComponent(text.trim().toWellFormed()));
+}
+
+// Why an engine cannot be saved, or undefined when it can.
+function engineError({ name, url }) {
+  if (typeof name !== 'string' || !name.trim()) return 'it needs a name';
+  if (typeof url !== 'string' || !url.includes('%s')) return 'its URL needs %s where the text goes';
+  if (!isWebUrl(url)) return 'its URL must start with http:// or https://';
+}
+
+if (typeof module === 'object') module.exports = { engineError, engineUrl, hostnameOf, isWebUrl };
