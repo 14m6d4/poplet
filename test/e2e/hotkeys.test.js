@@ -6,6 +6,7 @@ test.beforeEach(async ({ page, site, worker }) => {
 
 const toggle = (options) => options.getByRole('group', { name: 'Turn a page into a popup and back' });
 const field = (options) => toggle(options).getByRole('textbox', { name: 'Hotkey' });
+const message = (options) => options.locator('#hotkey-message');
 
 test('KEY-1: the page does not see a hotkey, and sees every other key', async ({ page, worker }) => {
   await page.keyboard.press('Alt+O');
@@ -82,10 +83,10 @@ test('KEY-1, SET-1: a hotkey can be cleared and reset, and open tabs follow', as
 test('KEY-1: a combination that cannot be a hotkey is refused with the reason', async ({ options }) => {
   for (const combination of ['p', 'Shift+P', 'Control+Alt+P']) {
     await field(options).press(combination);
-    await expect(options.getByRole('status')).toContainText('needs Ctrl, Alt or Meta, or is a function key');
+    await expect(message(options)).toContainText('needs Ctrl, Alt or Meta, or is a function key');
     await expect(field(options)).toHaveValue('Alt+P');
     await field(options).press('Alt+P');
-    await expect(options.getByRole('status')).toBeEmpty();
+    await expect(message(options)).toBeEmpty();
   }
 });
 
@@ -93,7 +94,7 @@ test('KEY-1: Tab leaves the hotkey field', async ({ options }) => {
   await field(options).focus();
   await options.keyboard.press('Tab');
   await expect(toggle(options).getByRole('button', { name: 'Clear' })).toBeFocused();
-  await expect(options.getByRole('status')).toBeEmpty();
+  await expect(message(options)).toBeEmpty();
 });
 
 test('KEY-1: a combination another action has is refused, and that action is named', async ({ options }) => {
@@ -104,26 +105,26 @@ test('KEY-1: a combination another action has is refused, and that action is nam
     other.querySelector('legend').textContent = 'Other action';
     other.querySelector('input').name = 'hotkeyOther';
     document.querySelector('fieldset.hotkey').after(other);
-    return showSettings();
+    return showSettings(Object.keys(SETTINGS));
   });
   const other = options.getByRole('group', { name: 'Other action' });
   await expect(other.getByRole('textbox')).toHaveValue('Alt+O');
 
   await field(options).press('Alt+O');
-  await expect(options.getByRole('status')).toHaveText('Alt+O is already the hotkey for “Other action”.');
+  await expect(message(options)).toHaveText('Alt+O is already the hotkey for “Other action”.');
   await expect(field(options)).toHaveValue('Alt+P');
 
   // The default of one action can be taken by another one too.
   await field(options).press('Alt+Y');
   await other.getByRole('textbox').press('Alt+P');
   await toggle(options).getByRole('button', { name: 'Reset' }).click();
-  await expect(options.getByRole('status')).toHaveText('Alt+P is already the hotkey for “Other action”.');
+  await expect(message(options)).toHaveText('Alt+P is already the hotkey for “Other action”.');
   await expect(field(options)).toHaveValue('Alt+Y');
 
   // Any number of actions can have none.
   await other.getByRole('button', { name: 'Clear' }).click();
   await toggle(options).getByRole('button', { name: 'Clear' }).click();
-  await expect(options.getByRole('status')).toBeEmpty();
+  await expect(message(options)).toBeEmpty();
   await expect(field(options)).toHaveValue('');
 });
 
