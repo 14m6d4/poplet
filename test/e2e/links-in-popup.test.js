@@ -190,6 +190,20 @@ for (const [name, click] of Object.entries({
   });
 }
 
+test('ACT-4, OPEN-4: the source page stays dimmed when a middle click in its popup opens a tab', async ({ page, site, worker }) => {
+  const cover = page.locator('html > [popover]');
+  const { popup } = await openLinkPopup(page, worker, `${site}/popup.html`);
+  await expect(cover).toHaveCount(1);
+  await focusNormalWithNextTab(worker);
+  await popup.click('#plain', { button: 'middle' });
+  await expect.poll(() => tabsOf(worker, normalId)).toHaveLength(2);
+  await page.waitForTimeout(300);
+  await expect(cover).toHaveCount(1);
+
+  await focusWindow(worker, normalId);
+  await expect(cover).toHaveCount(0);
+});
+
 for (const [name, setUp] of Object.entries({
   'the modifier is another key': (options) => options.getByRole('combobox', { name: 'Modifier' }).selectOption('Alt'),
   'modifier+click is off': (options) => options.locator('[name=modifierClick]').uncheck(),
