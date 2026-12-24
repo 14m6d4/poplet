@@ -166,6 +166,7 @@ chrome.contextMenus.onClicked.addListener(async ({ menuItemId, linkUrl, srcUrl, 
 
 chrome.action.onClicked.addListener(async (tab) => {
   const { toolbarIcon, engines } = await loadSettings();
+  if (toolbarIcon !== 'search') await showProblem(tab.id, '');
   if (toolbarIcon === 'options') return chrome.runtime.openOptionsPage();
   if (toolbarIcon === 'page') return openPage(tab);
   // A page without content scripts gives an error, a page with nothing selected no answer.
