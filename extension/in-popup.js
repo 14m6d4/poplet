@@ -73,30 +73,33 @@ window.addEventListener('click', (event) => {
 const OPEN = 'dialog[open], :popover-open, select:is(:open)';
 const CLOSES_ON_ESC = 'select, :modal:not([closedby="none" i]), dialog:is([closedby="any" i], [closedby="closerequest" i]), [popover]:not([popover="manual" i])';
 
-// The open dialogs, popovers and pickers under this root, shadow DOM included.
-function openIn(root) {
-  return [...root.querySelectorAll(OPEN), ...[...root.querySelectorAll('*')].flatMap((element) => {
-    const shadow = element instanceof HTMLElement && chrome.dom.openOrClosedShadowRoot(element);
-    return shadow ? openIn(shadow) : [];
-  })];
+// The open dialogs, popovers and pickers of the page, shadow DOM included.
+function openElements() {
+  return rootsIn(document).flatMap((root) => [...root.querySelectorAll(OPEN)]);
 }
 
 // What was open before the page got the key, to see afterwards whether the page closed any of it.
 let openBeforeEsc = [];
 window.addEventListener('keydown', (event) => {
-  if (event.key === 'Escape' && event.isTrusted && inPopup) openBeforeEsc = openIn(document);
+  if (event.key !== 'Escape' || !event.isTrusted || !inPopup) return;
+  openBeforeEsc = openElements();
+  // Added again for each key, to come after the listeners the page has on window.
+  window.removeEventListener('keydown', closeOnEsc);
+  window.addEventListener('keydown', closeOnEsc);
 }, true);
 
-// CLOSE-2. Not in the capture phase: a key the page stops never gets here.
-window.addEventListener('keydown', (event) => {
+// CLOSE-2. Not in the capture phase: a key the page stops before window never gets here.
+function closeOnEsc(event) {
+  // True when a listener on window stopped the key.
+  if (event.cancelBubble) return;
   if (event.key !== 'Escape' || !inPopup || !settings?.closeOnEsc || !event.isTrusted || !hasNoModifier(event)) return;
   // A repeat comes from the press that already closed a dialog or left fullscreen.
   if (event.repeat || event.isComposing || document.fullscreenElement) return;
   // The browser closes these itself, after this event.
-  if (openIn(document).some((element) => element.matches(CLOSES_ON_ESC))) return;
-  // Later listeners of the page can still handle the key.
+  if (openElements().some((element) => element.matches(CLOSES_ON_ESC))) return;
+  // The page can still handle the key in a listener it adds during the event.
   setTimeout(() => {
     const closedByPage = openBeforeEsc.some((element) => !element.isConnected || !element.matches(OPEN));
     if (!event.defaultPrevented && !closedByPage) chrome.runtime?.sendMessage({ type: 'closePopup' });
   });
-});
+}

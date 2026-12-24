@@ -44,6 +44,9 @@ for (const [name, prepare] of Object.entries({
   'the page handles the key in a listener that runs last': (popup) => popup.evaluate(() => {
     addEventListener('keydown', (event) => event.preventDefault());
   }),
+  'the page stops the key in a listener that runs last': (popup) => popup.evaluate(() => {
+    addEventListener('keydown', (event) => event.stopPropagation());
+  }),
   'the page stops the key': (popup) => popup.evaluate(() => {
     document.body.addEventListener('keydown', (event) => event.stopPropagation());
   }),
