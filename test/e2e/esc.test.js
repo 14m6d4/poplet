@@ -1,7 +1,7 @@
 const { test, expect, windows, popups, popupIds, openLinkPopup } = require('./fixtures.js');
 
 test.beforeEach(async ({ page, site }) => {
-  await page.goto(`${site}/links.html`);
+  await page.goto(`${site}/source`);
 });
 
 // These only press Esc down: the popup can be gone before the key comes up.

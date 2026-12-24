@@ -3,7 +3,7 @@ const { test, expect, windows, popups, focusWindow, openLinkPopup } = require('.
 let normalId;
 
 test.beforeEach(async ({ page, site, worker }) => {
-  await page.goto(`${site}/links.html`);
+  await page.goto(`${site}/source`);
   normalId = (await windows(worker))[0].id;
 });
 
