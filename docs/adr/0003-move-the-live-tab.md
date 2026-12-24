@@ -6,4 +6,4 @@ The Chrome documentation says tabs can only be moved to and from normal windows.
 
 ## Consequences
 
-- A page popup holds the user's only copy of that page, so auto-close and Esc never close it.
+- A page popup holds the user's only copy of that page, so auto-close never closes it. Esc does, because pressing it in the popup is deliberate.

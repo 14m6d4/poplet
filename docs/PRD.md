@@ -49,6 +49,13 @@ Each requirement has an ID. Tickets, tests and commits refer to it.
 - Default: the tab itself moves, so form input, scroll position and playing media survive. See [ADR 0003](./adr/0003-move-the-live-tab.md).
 - Option: duplicate instead, leaving the original tab in place.
 
+**OPEN-4 Links inside a popup.**
+
+- A plain click on a link navigates inside the same popup, including links that ask for a new tab (`target="_blank"`).
+- A trigger used inside a popup opens another popup. The first one stays open.
+- A foreground tab that the page opens by script (`window.open`) becomes another link popup instead of a tab in the normal window. Focus changes this causes do not trigger auto-close.
+- Middle click, Ctrl+click and the browser's own "Open link in new tab" still open a tab in the normal window, unless that click is the configured trigger.
+
 **ENG-1 Engines.** An editable, ordered list of engines, each a name and a URL containing `%s`.
 
 - Defaults: Google (`https://www.google.com/search?q=%s`), Google Translate (`https://translate.google.com/?sl=auto&text=%s&op=translate`).
@@ -82,9 +89,9 @@ Each requirement has an ID. Tickets, tests and commits refer to it.
 
 Auto-close as a whole is an option, default on. Focus events caused by opening a popup never close that popup.
 
-**CLOSE-2 Esc.** Esc closes the focused link popup, pinned or not (option, default on). It does nothing when the page handled the key itself, while an input method is composing, or when leaving fullscreen.
+**CLOSE-2 Esc.** Esc closes the focused popup, link or page, pinned or not (option, default on). It does nothing when the page handled the key itself, while an input method is composing, or when leaving fullscreen.
 
-**CLOSE-3 Page popups** are never closed by auto-close or Esc, because they hold the user's real tab.
+**CLOSE-3 Page popups** are never closed by auto-close, because they hold the user's real tab. Esc does close them; reopen brings the URL back, but not what was typed.
 
 **CLOSE-4 Foreign popups.** Poplet never closes, moves, resizes, pins or remembers a popup it did not open, such as a sign-in window.
 
@@ -146,14 +153,16 @@ Checked in headless Edge with a throwaway extension on 2026-12-24:
 
 - A tab moved into a popup and back with `tabs.move` keeps its JavaScript state and form input, although the documentation says tabs only move between normal windows.
 - `windows.onBoundsChanged` fires for a popup on resize and on maximize.
-- A `target="_blank"` link clicked in a popup opens as a tab in the normal window. That focuses the window, so auto-close then closes the popup. This is accepted behaviour.
+- Left alone, `window.open` and a `target="_blank"` link in a popup open a foreground tab in the normal window. Its `openerTabId` is the popup's tab, and it can be moved into a new popup, so OPEN-4 is feasible.
+
+Not verified: whether the normal window gets focus before that tab can be moved. If it does, auto-close must not act on it. Headless mode does not report focus reliably, so check this with a visible browser window early.
 
 ## Testing
 
 Test behaviour a user could see, not internals.
 
 - **Unit** (`node --test`): the pure functions above. Include negative display coordinates, a popup larger than the work area, and the ENG-1 example string.
-- **End to end** (Playwright with its bundled Chromium, the only dev dependency): load the real extension against local test pages. Cover each trigger on and off, CLOSE-1 to CLOSE-4, toggling there and back with form input intact, reopen, pin, blocked sites, and rebinding a hotkey. At least one test stops the service worker between opening a popup and resizing, maximizing or closing it.
+- **End to end** (Playwright with its bundled Chromium, the only dev dependency): load the real extension against local test pages. Cover each trigger on and off, OPEN-4, CLOSE-1 to CLOSE-4, toggling there and back with form input intact, reopen, pin, blocked sites, and rebinding a hotkey. At least one test stops the service worker between opening a popup and resizing, maximizing or closing it.
 - **By hand on Edge before a release**: drag and drop against Edge's split view, two displays with different scaling, page zoom other than 100%, and default hotkeys against Edge's own.
 - CI runs unit and end-to-end tests on every push.
 

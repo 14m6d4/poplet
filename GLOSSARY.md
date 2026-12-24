@@ -11,11 +11,11 @@ A browser window without tabs or toolbar that Poplet opened. Always a real windo
 _Avoid_: Preview, peek, modal, dialog
 
 **Link popup**:
-A popup opened from a link, an image or a search. Disposable: auto-close and Esc apply to it. A duplicated page is a page popup, not a link popup.
+A popup opened from a link, an image or a search. Disposable: auto-close applies to it. A duplicated page is a page popup, not a link popup.
 _Avoid_: Preview popup
 
 **Page popup**:
-A popup made from the current tab, moved or duplicated. Never closed by auto-close or Esc.
+A popup made from the current tab, moved or duplicated. Never closed by auto-close.
 _Avoid_: Tab popup, detached tab
 
 **Foreign popup**:
