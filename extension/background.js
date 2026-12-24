@@ -123,6 +123,21 @@ chrome.contextMenus.onClicked.addListener(({ menuItemId, linkUrl, srcUrl, select
   if (menuItemId.startsWith('engine-')) search(selectionText, tab, Number(menuItemId.slice('engine-'.length)));
 });
 
+chrome.action.onClicked.addListener(async (tab) => {
+  const { toolbarIcon, engines } = await loadSettings();
+  if (toolbarIcon === 'options') return chrome.runtime.openOptionsPage();
+  if (toolbarIcon === 'page') return openPage(tab);
+  // A page without content scripts gives an error, a page with nothing selected no answer.
+  const text = await chrome.tabs.sendMessage(tab.id, { type: 'selection?' }).catch(() => undefined);
+  let problem = '';
+  if (!engines.length) problem = 'No engine to search with. Add one on the options page.';
+  else if (!text) problem = 'No selected text to search. Poplet cannot read browser pages or extension stores.';
+  // A click that does nothing says why on the icon of its tab, until a click that works or another page.
+  await chrome.action.setBadgeText({ tabId: tab.id, text: problem ? '!' : '' });
+  await chrome.action.setTitle({ tabId: tab.id, title: problem });
+  if (!problem) await search(text, tab);
+});
+
 // The browser keeps the context menu, with what is visible in it, while the worker is stopped and
 // after a restart. It has no event before the menu opens, so the items follow the focused window.
 chrome.runtime.onInstalled.addListener(() => buildMenu());
