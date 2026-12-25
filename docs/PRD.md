@@ -39,6 +39,7 @@ Each requirement has an ID. Tickets, tests and commits refer to it.
 - Both taps of a double-tap have to fit in 600 ms. A link or image under the pointer goes before selected text. Another key, a click or the wheel between the taps cancels it.
 - The time of a long press can be set from 200 to 5000 ms. Releasing the button, moving more than 5 px, a key, another button, the wheel or a scroll ends the press.
 - When a click on the toolbar icon or in the context menu cannot open anything, the toolbar icon shows "!" and the reason on that tab.
+- A popup that gets no page, for example because its link is a download, says so. It is not in the list of reopen.
 
 **OPEN-2 What opens.**
 
