@@ -65,7 +65,11 @@ for (const [name, end] of Object.entries({
   test(`OPEN-1: ${name} before the time is up ends a long press`, async ({ page, worker }) => {
     // Long enough to be ended in time on a slow machine.
     await worker.evaluate(() => chrome.storage.sync.set({ longPressMs: 1500 }));
-    await page.evaluate(() => addEventListener('click', (event) => event.preventDefault()));
+    await page.evaluate(() => {
+      addEventListener('click', (event) => event.preventDefault());
+      // Otherwise a move starts a drag, which ends the press as well.
+      document.getElementById('link').draggable = false;
+    });
     await ready(page);
     const at = await pointOn(page.locator('#link'));
     await press(page, at);

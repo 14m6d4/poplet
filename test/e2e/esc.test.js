@@ -62,10 +62,14 @@ for (const [name, prepare] of Object.entries({
   'the page stops the key': (popup) => popup.evaluate(() => {
     document.body.addEventListener('keydown', (event) => event.stopPropagation());
   }),
-  'it closes a dialog': (popup) => popup.evaluate(() => {
-    document.body.insertAdjacentHTML('beforeend', '<dialog><button>OK</button></dialog>');
-    document.querySelector('dialog').showModal();
-  }),
+  // As to ask about unsaved changes. The browser lets a page do that only after a click in it.
+  'the page keeps its modal dialog open': async (popup) => {
+    await popup.evaluate(() => {
+      document.body.insertAdjacentHTML('beforeend', '<dialog oncancel="event.preventDefault()"><button>OK</button></dialog>');
+      document.querySelector('dialog').showModal();
+    });
+    await popup.click('button');
+  },
   'it closes a popover': (popup) => popup.evaluate(() => {
     document.body.insertAdjacentHTML('beforeend', '<div popover>Menu</div>');
     document.querySelector('[popover]').showPopover();
