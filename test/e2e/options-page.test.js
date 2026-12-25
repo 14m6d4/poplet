@@ -186,3 +186,36 @@ test('SET-1: a screen reader is told of errors, and of changes away from the foc
   await options.keyboard.press('Tab');
   await expect(options.getByLabel('Default height')).toBeFocused();
 });
+
+test('SET-1: an option that the browser refuses to store goes back to the stored value, and the page says so', async ({ options }) => {
+  const refused = options.getByRole('status').filter({ hasText: 'The change is not saved' });
+  // The browser refuses more than 120 writes in a minute.
+  await options.evaluate(async () => {
+    for (;;) if (await chrome.storage.sync.set({ dim: true }).then(() => false, () => true)) return;
+  });
+  const dim = options.getByLabel('Dim the source page');
+  await dim.click();
+  await expect(refused).toBeInViewport();
+  await expect(dim).toBeChecked();
+
+  const pin = options.getByRole('group', { name: 'Pin or unpin a popup' });
+  await pin.getByRole('button', { name: 'Clear' }).click();
+  await expect(pin.getByRole('textbox')).toHaveValue('Alt+K');
+  await expect(refused).toHaveCount(1);
+  await expect(options.getByText('has no hotkey now')).toHaveCount(0);
+});
+
+test('SET-1: a held Enter presses a button once', async ({ options }) => {
+  await options.evaluate(() => {
+    window.writes = 0;
+    const set = chrome.storage.sync.set.bind(chrome.storage.sync);
+    chrome.storage.sync.set = (values) => { window.writes++; return set(values); };
+  });
+  const pin = options.getByRole('group', { name: 'Pin or unpin a popup' });
+  for (const name of ['Clear', 'Reset']) {
+    await pin.getByRole('button', { name }).focus();
+    for (let repeats = 0; repeats < 5; repeats++) await options.keyboard.down('Enter');
+    await options.keyboard.up('Enter');
+  }
+  expect(await options.evaluate(() => window.writes)).toBe(2);
+});
