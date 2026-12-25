@@ -213,6 +213,7 @@ test('OPEN-1, OPEN-4: Shift+click in a popup opens a normal window when the modi
   const { popup, id } = await openLinkPopup(page, worker, `${site}/popup.html`);
   await options.getByRole('combobox', { name: 'Modifier' }).selectOption('Alt');
   await popup.bringToFront();
+  await ready(popup);
   await popup.click('#plain', { modifiers: ['Shift'] });
   await expect.poll(() => windows(worker)).toHaveLength(3);
   await page.waitForTimeout(300);
