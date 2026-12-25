@@ -36,7 +36,7 @@ CI keeps the trace of a failed test in the `test-results` artifacts. Local runs 
 
 ## Before you push
 
-While you work, run the test files your change touches. For the full suite, push the branch and wait for CI, which runs every test on eight machines. Do not merge or report the work as done before CI has passed. Run the full suite locally only when you cannot push, or when the change is about Windows.
+While you work, run the test files your change touches. For the full suite, push the branch and wait for CI, which splits the tests over several machines. Do not merge or report the work as done before CI has passed. Run the full suite locally only when you cannot push, or when the change is about Windows.
 
 Repeat each test you added or changed under load. CI does the same with every test file that differs from `main`.
 
