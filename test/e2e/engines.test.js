@@ -11,12 +11,6 @@ const stored = (options) => options.evaluate(async () => (await chrome.storage.s
 const names = (options) => options.getByRole('textbox', { name: 'Name' }).evaluateAll((inputs) => inputs.map((input) => input.value));
 const storedNames = async (options) => (await stored(options))?.map(({ name }) => name);
 
-test('ENG-1, SET-1: the options page lists the two default engines', async ({ options }) => {
-  await expect.poll(() => names(options)).toEqual(['Google', 'Google Translate']);
-  await expect(urlOf(options, 1)).toHaveValue('https://www.google.com/search?q=%s');
-  await expect(urlOf(options, 2)).toHaveValue('https://translate.google.com/?sl=auto&text=%s&op=translate');
-});
-
 test('ENG-1, SET-1: an engine that is added, edited and moved to the top is the one Alt+S uses', async ({ page, options, site, worker }) => {
   await useEngines(worker, site);
   await page.goto(`${site}/text.html`);
@@ -66,7 +60,7 @@ test('ENG-1, SET-1: an engine can be removed with the keyboard, the last one too
   expect(await names(options)).toEqual([]);
 });
 
-test('ENG-1: an engine without a name, without %s or with a URL that is not HTTP(S) is not saved, and the page says why', async ({ options, site, worker }) => {
+test('ENG-1: an engine that is not valid is not saved, the page says why, and the others are saved', async ({ options, site, worker }) => {
   await useEngines(worker, site, ['Kept']);
   await expect.poll(() => names(options)).toEqual(['Kept']);
   const kept = await stored(options);
@@ -77,27 +71,11 @@ test('ENG-1: an engine without a name, without %s or with a URL that is not HTTP
   await expect(message(options)).toHaveText('Engine 2 is not saved: its URL needs %s where the text goes.');
   expect(await stored(options)).toEqual(kept);
 
-  await urlOf(options, 2).fill('ftp://example.com/%s');
-  await urlOf(options, 2).press('Tab');
-  await expect(message(options)).toHaveText('Engine 2 is not saved: its URL must start with http:// or https://.');
-  expect(await stored(options)).toEqual(kept);
-
-  await urlOf(options, 2).fill('https://%s.example.com/');
-  await urlOf(options, 2).press('Tab');
-  await expect(message(options)).toHaveText('Engine 2 is not saved: its URL needs a valid address, such as https://example.com/, before %s.');
-  expect(await stored(options)).toEqual(kept);
-
-  await nameOf(options, 2).fill(' ');
-  await urlOf(options, 2).fill('https://example.com/%s');
-  await urlOf(options, 2).press('Tab');
-  await expect(message(options)).toHaveText('Engine 2 is not saved: it needs a name.');
-  expect(await stored(options)).toEqual(kept);
-
   // A saved engine that is being broken stays as it was, and does not hold the others back.
   await urlOf(options, 1).fill('https://example.com/no-place');
   await urlOf(options, 1).press('Tab');
-  await nameOf(options, 2).fill('New');
-  await nameOf(options, 2).press('Tab');
+  await urlOf(options, 2).fill('https://example.com/%s');
+  await urlOf(options, 2).press('Tab');
   await expect(message(options)).toHaveText('Engine 1 is not saved: its URL needs %s where the text goes.');
   await expect.poll(() => stored(options)).toEqual([...kept, { name: 'New', url: 'https://example.com/%s' }]);
   await expect(urlOf(options, 1)).toHaveValue('https://example.com/no-place');

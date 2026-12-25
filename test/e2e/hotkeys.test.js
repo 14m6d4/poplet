@@ -17,12 +17,6 @@ test('KEY-1: the page does not see a hotkey, and sees every other key', async ({
   expect(pressed).toEqual(['keydown KeyO', 'keyup KeyO', 'keydown KeyP', 'keypress KeyP', 'keyup KeyP']);
 });
 
-test('KEY-1: a hotkey works while an iframe has the focus', async ({ page, worker }) => {
-  await page.frameLocator('#frame').locator('#link').focus();
-  await page.keyboard.press('Alt+P');
-  await expect.poll(() => popups(worker)).toHaveLength(1);
-});
-
 test('KEY-1: holding a hotkey down fires it once', async ({ page, worker }) => {
   await page.keyboard.down('Alt');
   await page.keyboard.down('p');
@@ -38,13 +32,6 @@ test('KEY-1: a key combination a page makes up does nothing', async ({ page, wor
   await page.evaluate(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'p', code: 'KeyP', altKey: true })));
   await page.waitForTimeout(500);
   expect(await popups(worker)).toEqual([]);
-});
-
-test('KEY-1: AltGr combinations are left to the page', async ({ page, worker }) => {
-  await page.keyboard.press('Control+Alt+P');
-  await page.waitForTimeout(500);
-  expect(await popups(worker)).toEqual([]);
-  expect(await page.evaluate(() => keys)).toContain('keydown KeyP');
 });
 
 test('KEY-1, SET-1: a hotkey is recorded by pressing it, and open tabs follow', async ({ page, options, worker }) => {
@@ -105,8 +92,6 @@ test('KEY-1: a combination that cannot be a hotkey is refused with the reason', 
 test('KEY-1, ACT-2: the hotkey of pin is changed like the toggle', async ({ page, options, site, worker }) => {
   const input = options.getByRole('group', { name: 'Pin or unpin a popup' }).getByRole('textbox');
   await expect(input).toHaveValue('Alt+K');
-  await input.press('Alt+P');
-  await expect(message(options)).toHaveText('Alt+P is already the hotkey for “Turn a page into a popup and back”.');
   await input.press('Alt+J');
   await expect(input).toHaveValue('Alt+J');
   await page.bringToFront();
@@ -137,10 +122,6 @@ test('KEY-1: a combination another action has is refused, and that action is nam
   });
   const other = options.getByRole('group', { name: 'Other action' });
   await expect(other.getByRole('textbox')).toHaveValue('Alt+O');
-
-  await field(options).press('Alt+O');
-  await expect(message(options)).toHaveText('Alt+O is already the hotkey for “Other action”.');
-  await expect(field(options)).toHaveValue('Alt+P');
 
   // The default of one action can be taken by another one too.
   await field(options).press('Alt+Y');

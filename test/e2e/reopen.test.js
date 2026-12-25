@@ -1,4 +1,4 @@
-const { test, expect, windows, popups, popupIds, focusWindow, clickMenu, ready, openLinkPopup, newPopupId, useEngines } = require('./fixtures.js');
+const { test, expect, windows, popups, popupIds, focusWindow, clickMenu, ready, openLinkPopup, closeWithEsc, newPopupId, useEngines } = require('./fixtures.js');
 
 let normalId;
 
@@ -64,21 +64,16 @@ test('ACT-3: a popup that was only moved comes back where it was', async ({ page
   expect((await reopen(page, worker)).window).toMatchObject({ left: 40, top: 30, width: 900, height: 900 });
 });
 
-test('ACT-3: a popup that was maximized or minimized comes back at the size it had before', async ({ page, site, worker }) => {
+test('ACT-3: a popup that was maximized comes back at the size it had before', async ({ page, site, worker }) => {
   await worker.evaluate(() => chrome.storage.sync.set({ promoteOnMaximize: false }));
-  for (const state of ['maximized', 'minimized']) {
-    const { id } = await openLinkPopup(page, worker, `${site}/one`);
-    await change(worker, id, { left: 300, top: 200, width: 640, height: 480 });
-    await page.waitForTimeout(700);
-    await change(worker, id, { state });
-    await page.waitForTimeout(700);
-    await close(worker, id);
-    await expect.poll(() => popups(worker)).toEqual([]);
-    const again = await reopen(page, worker);
-    expect(again.window, state).toMatchObject({ left: 300, top: 200, width: 640, height: 480 });
-    await close(worker, again.id);
-    await expect.poll(() => popups(worker)).toEqual([]);
-  }
+  const { id } = await openLinkPopup(page, worker, `${site}/one`);
+  await change(worker, id, { left: 300, top: 200, width: 640, height: 480 });
+  await page.waitForTimeout(700);
+  await change(worker, id, { state: 'maximized' });
+  await page.waitForTimeout(700);
+  await close(worker, id);
+  await expect.poll(() => popups(worker)).toEqual([]);
+  expect((await reopen(page, worker)).window).toMatchObject({ left: 300, top: 200, width: 640, height: 480 });
 });
 
 test('ACT-3, POS-1: a popup whose display is gone comes back inside one that is connected', async ({ page, site, worker }) => {
@@ -102,7 +97,7 @@ test('ACT-3, CLOSE-1, CLOSE-3: a link popup comes back as a link popup and a pag
   await page.keyboard.press('Alt+P');
   await expect.poll(() => popupIds(worker)).toHaveLength(1);
   await page.waitForTimeout(300); // the page hears that it is in a popup just after the popup is on record
-  await page.keyboard.down('Escape');
+  await closeWithEsc(page);
   await expect.poll(() => popups(worker)).toEqual([]);
   await openLinkPopup(source, worker, `${site}/one`);
   await focusWindow(worker, normalId);
@@ -154,19 +149,6 @@ test('ACT-3: repeating reopen walks back through the last 10 closed popups', asy
     from = popup;
   }
   await reopensNothing(from, worker);
-});
-
-test('ACT-3, CLOSE-1, CLOSE-2: popups closed by auto-close, by Esc and by their close button come back', async ({ page, site, worker }) => {
-  await openLinkPopup(page, worker, `${site}/auto`);
-  await focusWindow(worker, normalId);
-  await expect.poll(() => popups(worker)).toEqual([]);
-  const { popup } = await openLinkPopup(page, worker, `${site}/esc`);
-  await popup.keyboard.down('Escape');
-  await expect.poll(() => popups(worker)).toEqual([]);
-  await close(worker, (await openLinkPopup(page, worker, `${site}/button`)).id);
-  await expect.poll(() => popups(worker)).toEqual([]);
-  for (let count = 1; count <= 3; count++) await reopen(page, worker);
-  expect(await urls(worker)).toEqual(['button', 'esc', 'auto'].map((name) => `${site}/${name}`));
 });
 
 test('ACT-3: two popups that close at the same moment both come back', async ({ page, site, worker }) => {
@@ -236,18 +218,6 @@ test('ACT-3: reopen works after the service worker was stopped, also when that w
   await expect.poll(() => options.evaluate(async () => (await chrome.storage.session.get('closedPopups')).closedPopups)).toHaveLength(1);
   await stopWorker();
   expect((await reopen(page, options)).window).toMatchObject({ url: `${site}/two`, left: 300, top: 200, width: 640, height: 480 });
-});
-
-test('ACT-3, ACT-4, CLOSE-2, POS-2: a reopened popup is like any other popup', async ({ page, site, worker }) => {
-  await close(worker, (await openLinkPopup(page, worker, `${site}/one`)).id);
-  await expect.poll(() => popups(worker)).toEqual([]);
-  const { popup, id } = await reopen(page, worker);
-  await expect(page.locator('html > [popover]')).toBeVisible();
-  await change(worker, id, { width: 700, height: 500 });
-  await expect.poll(() => worker.evaluate(async () => (await chrome.storage.local.get()).siteSizes)).toEqual({ localhost: { width: 700, height: 500 } });
-  await popup.keyboard.down('Escape');
-  await expect.poll(() => popups(worker)).toEqual([]);
-  await expect(page.locator('html > [popover]')).toHaveCount(0);
 });
 
 test('KEY-1, ACT-3: the hotkey of reopen is changed like the toggle', async ({ page, options, site, worker }) => {

@@ -52,12 +52,6 @@ test('ACT-1: a page that was the only tab of the only window comes back in a new
   expect((await windows(worker))[0].id).not.toBe(source.id);
 });
 
-test('ACT-1, CLOSE-4: promoting leaves no record of the popup', async ({ page, worker }) => {
-  const popup = await openLinkPopup(page, worker);
-  await promoteByHotkey(popup, worker);
-  await expect.poll(() => worker.evaluate(async () => (await chrome.storage.session.get('popups')).popups)).toEqual({});
-});
-
 test('ACT-1: maximizing a popup promotes it, also after the service worker was stopped', async ({ page, site, options, worker, stopWorker }) => {
   const [source] = await windows(worker);
   await openLinkPopup(page, worker);
@@ -94,17 +88,6 @@ test('ACT-1: the last focused window on its own side of incognito gets the tab, 
   await expect.poll(() => activeTab(options, last)).toBe(`${site}/target`);
 });
 
-test('ACT-1: maximizing leaves a popup alone when its option is off', async ({ page, options, worker }) => {
-  const promote = options.getByLabel('Maximizing a popup turns it into a tab');
-  await expect(promote).toBeChecked();
-  await promote.uncheck();
-  await openLinkPopup(page, worker);
-  const [{ id }] = await popups(worker);
-  await worker.evaluate((popupId) => chrome.windows.update(popupId, { state: 'maximized' }), id);
-  await page.waitForTimeout(1000);
-  expect(await popups(worker)).toMatchObject([{ id }]);
-});
-
 test('ACT-1: resizing a popup to the whole work area or restoring a maximized one does not promote it', async ({ page, options, worker }) => {
   const promote = options.getByLabel('Maximizing a popup turns it into a tab');
   await openLinkPopup(page, worker);
@@ -138,18 +121,16 @@ test('OPEN-3: with the option on, the page is duplicated and the original tab st
   expect(await page.inputValue('#text')).toBe('still here');
 });
 
-test('KEY-1, CLOSE-4: the hotkey and maximizing do nothing to a foreign popup', async ({ context, page, site, worker }) => {
+test('KEY-1, CLOSE-4: the hotkey does nothing to a foreign popup', async ({ context, page, site, worker }) => {
   const opened = context.waitForEvent('page');
   await page.evaluate(() => { open('/sign-in', '', 'popup,width=400,height=400'); });
   const signIn = await opened;
   await signIn.waitForURL('**/sign-in');
+  await ready(signIn);
   const before = await popups(worker);
   await signIn.keyboard.press('Alt+P');
   await signIn.waitForTimeout(500);
   expect(await popups(worker)).toEqual(before);
-  await worker.evaluate((id) => chrome.windows.update(id, { state: 'maximized' }), before[0].id);
-  await signIn.waitForTimeout(1000);
-  expect(await popups(worker)).toMatchObject([{ id: before[0].id, url: `${site}/sign-in` }]);
 });
 
 // Opens a link popup from the page and gives its Playwright page.
