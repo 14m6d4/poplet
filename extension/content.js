@@ -5,9 +5,8 @@ async function loadSettings() {
 }
 
 loadSettings();
-chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === 'sync') loadSettings();
-});
+// Not storage.onChanged: that sends each write of siteSizes, old map and new, to every frame of every tab.
+chrome.storage.sync.onChanged.addListener(() => loadSettings());
 
 // Whether this trigger may act on the event.
 function mayTrigger(name, event) {
