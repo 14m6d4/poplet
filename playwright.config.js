@@ -6,5 +6,6 @@ module.exports = defineConfig({
   forbidOnly: !!process.env.CI,
   workers: process.env.CI ? 1 : 4,
   reporter: process.env.CI ? 'github' : 'list',
-  use: { trace: 'retain-on-failure' },
+  // A trace is recorded for every test and only then thrown away. Locally, ask for one with --trace=retain-on-failure.
+  use: { trace: process.env.CI ? 'retain-on-failure' : 'off' },
 });
