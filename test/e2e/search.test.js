@@ -55,11 +55,12 @@ test('ENG-1: with no engine, Alt+S opens nothing', async ({ page, worker }) => {
 });
 
 test('KEY-1, OPEN-4: Alt+S in a popup opens another popup', async ({ page, site, worker }) => {
-  const { popup } = await openLinkPopup(page, worker, `${site}/text.html?popup`);
-  await popup.locator('#input').selectText();
+  // Not text.html, which has an iframe: see addFrame.
+  const { popup } = await openLinkPopup(page, worker, `${site}/one`);
+  await popup.locator('h1').selectText();
   await popup.keyboard.press('Alt+S');
   await expect.poll(async () => (await popups(worker)).map(({ url }) => url).sort())
-    .toEqual([`${site}/first?q=words%20in%20an%20input`, `${site}/text.html?popup`]);
+    .toEqual([`${site}/first?q=%2Fone`, `${site}/one`]);
 });
 
 test('KEY-1: Alt+S works after the service worker was stopped', async ({ page, worker, stopWorker }) => {
