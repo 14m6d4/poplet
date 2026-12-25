@@ -30,6 +30,10 @@ HEADED=1 npx playwright test links-in-popup auto-close dim --workers=1
 
 This opens windows on the user's screen and needs it unlocked and left alone, so tell them first.
 
+## Traces
+
+CI keeps the trace of a failed test in the `test-results` artifacts. Local runs record none, because it slows down every test. To get one, run the failing test again with `--trace=retain-on-failure`.
+
 ## Before you push
 
 Repeat each test you added or changed under load. CI does the same with every test file that differs from `main`.
