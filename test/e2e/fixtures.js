@@ -129,7 +129,16 @@ const test = base.extend({
 
   options: async ({ context, worker }, use) => {
     const options = await context.newPage();
+    // The page fills in every setting at once, a moment after it has loaded. Only a test is fast enough to be earlier.
+    const filledIn = () => expect(options.getByLabel('Default width')).not.toHaveValue('');
+    const reload = options.reload.bind(options);
+    options.reload = async (...args) => {
+      const response = await reload(...args);
+      await filledIn();
+      return response;
+    };
     await options.goto(new URL('options.html', worker.url()).href);
+    await filledIn();
     await use(options);
   },
 

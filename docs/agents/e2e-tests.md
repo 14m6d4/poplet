@@ -12,6 +12,8 @@ The tests act faster than a user can, so a step has to wait for the state it nee
 
 - **A page is ready** when its content scripts have read the settings: `ready(page)`. `page.goto` and `page.reload` of the `page` fixture already wait for it.
 - **A page in a popup is ready** once it has also been told that it is in a popup: `ready(popup, { inPopup: true })`. Before that, Esc and plain clicks go to the page. `openLinkPopup` waits for it; call it yourself after the popup has gone to another page.
+- **The options page is ready** when its settings are filled in. The `options` fixture and its `reload` wait for it.
+- **A page that opens as a popup has no iframe.** Playwright now and then waits forever for one that is there from the start. Add it afterwards with `addFrame`.
 - **Find a new popup** by its id with `newPopupId`. A count can still include one that has just closed.
 - **Before `stopWorker`**, wait until the popup is on record (`popupIds`).
 - **After `stopWorker`**, an evaluate can run before the browser events that started the worker. Wait for the effect of the event first.

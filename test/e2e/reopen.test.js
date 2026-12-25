@@ -205,10 +205,10 @@ test('ACT-3, CLOSE-4: a foreign popup is not reopened', async ({ page, worker })
 });
 
 test('ACT-3: an incognito popup is not reopened and nothing keeps its URL', async ({ incognitoPopup, options, page, site }) => {
-  await options.evaluate(async (id) => {
-    const [tab] = await chrome.tabs.query({ windowId: id });
-    await chrome.tabs.update(tab.id, { url: `${tab.url}/later` });
-  }, incognitoPopup.id);
+  const tab = () => options.evaluate(async (windowId) => (await chrome.tabs.query({ windowId }))[0], incognitoPopup.id);
+  // The popup is on record before its page has come.
+  await expect.poll(async () => (await tab()).url).toBe(`${site}/target`);
+  await options.evaluate(([id, url]) => chrome.tabs.update(id, { url }), [(await tab()).id, `${site}/target/later`]);
   await expect.poll(() => urls(options)).toEqual([`${site}/target/later`]);
   const kept = () => options.evaluate(async () => JSON.stringify([
     await chrome.storage.session.get(), await chrome.storage.local.get(), await chrome.storage.sync.get()]));
