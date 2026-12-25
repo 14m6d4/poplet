@@ -9,6 +9,10 @@ jobs:
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    strategy:
+      fail-fast: false # a failure in one shard must not hide the others
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -20,13 +24,13 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: npm run test:unit
-      - run: npm run test:e2e
+      - run: npm run test:e2e -- --shard=${{ matrix.shard }}/8
       # A test that races the extension passes most of the time.
       - name: Repeat the changed end-to-end tests under load
         if: github.ref_name != 'main'
-        run: npx playwright test --only-changed=origin/main --pass-with-no-tests --repeat-each=5 --workers=4
+        run: npx playwright test --only-changed=origin/main --pass-with-no-tests --repeat-each=5 --workers=4 --shard=${{ matrix.shard }}/8
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
-          name: test-results
+          name: test-results-${{ matrix.shard }}
           path: test-results/
