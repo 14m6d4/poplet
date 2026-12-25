@@ -331,7 +331,8 @@ async function reopen(sourceTab) {
 }
 
 function rememberUrl({ windowId, url, incognito }) {
-  if (url && !incognito) return updatePopup(windowId, () => ({ url }));
+  // A popup that got no page has nothing to reopen.
+  if (url && !incognito) return updatePopup(windowId, () => ({ url: url === NO_PAGE ? undefined : url }));
 }
 
 async function rememberBounds({ id, type, state, ...window }) {
@@ -443,6 +444,24 @@ async function openPopup(content, kind, sourceTab, pointer, { bounds, pinned } =
   // The page can have gone on to another address before the popup was on record.
   await rememberUrl(await chrome.tabs.get(popup.tabs[0].id));
   await tellIfInPopup(popup.tabs[0].id);
+  if (url) await showIfNoPage(popup.tabs[0].id);
+}
+
+const NO_PAGE = chrome.runtime.getURL('no-page.html');
+
+// OPEN-1: a link to a download leaves its popup empty, without an event and without content scripts, so that Esc does
+// nothing there. Such a tab is done loading and has no address. It does not close by itself, because that would take
+// the "Save as" dialog of the browser with it.
+// shortcut: an incognito tab cannot show a page of the extension and stays empty, use the "split" mode if that matters.
+async function showIfNoPage(tabId) {
+  for (;;) {
+    const { url, pendingUrl, status } = await chrome.tabs.get(tabId).catch(() => ({ url: 'closed' }));
+    if (url) return;
+    if (status === 'complete' && !pendingUrl) break;
+    // Asking also keeps the worker from being stopped.
+    await new Promise((resolve) => setTimeout(resolve, 200));
+  }
+  await chrome.tabs.update(tabId, { url: NO_PAGE }).catch(() => {});
 }
 
 // A tab that a page has just opened by script has no address for its first milliseconds, and never gets
