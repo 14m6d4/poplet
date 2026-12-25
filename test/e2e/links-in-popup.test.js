@@ -45,8 +45,18 @@ test('OPEN-4: a tab that a popup opens by script becomes a link popup, and the f
   expect(await popupIds(worker)).toContain(id);
   expect(await popup.evaluate(() => child.location.pathname)).toBe('/two');
   expect(await tabsOf(worker, normalId)).toHaveLength(1);
-  expect(await focusedWindow(worker)).not.toBe(id);
-  if (headed) expect(await popupIds(worker)).toContain(await focusedWindow(worker));
+  // CLOSE-1: the first popup is right behind the new one, or closing that one would focus the normal window.
+  if (headed) {
+    const child = await focusedWindow(worker);
+    expect((await popupIds(worker)).filter((popupId) => popupId !== id)).toEqual([child]);
+    await worker.evaluate((childId) => chrome.windows.remove(childId), child);
+    await page.waitForTimeout(500);
+    expect(await popupIds(worker)).toEqual([id]);
+    expect(await focusedWindow(worker)).toBe(id);
+  } else {
+    // Headless, a new window does not count as the last one that got the focus.
+    expect(await focusedWindow(worker)).toBe(id);
+  }
 
   await focusWindow(worker, normalId);
   await expect.poll(() => popups(worker)).toEqual([]);
