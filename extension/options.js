@@ -43,9 +43,23 @@ form.addEventListener('change', ({ target }) => {
   else save();
 });
 
-function save() {
-  chrome.storage.sync.set(unsaved);
+async function save() {
+  const values = unsaved;
   unsaved = {};
+  if (!Object.keys(values).length) return;
+  showSaveMessage('');
+  try {
+    await chrome.storage.sync.set(values);
+  } catch (error) {
+    // It can say that the refused hotkey is set.
+    showHotkeyMessage('');
+    showSaveMessage(`The change is not saved: ${error.message}`);
+    await showSettings(Object.keys(values));
+  }
+}
+
+function showSaveMessage(text) {
+  document.getElementById('save-message').textContent = text;
 }
 
 // Also when the page closes, before the timer ends.
@@ -57,6 +71,8 @@ document.getElementById('clear-sizes').addEventListener('click', async () => {
 });
 
 form.addEventListener('keydown', (event) => {
+  // A held Enter would press the button, and write, again and again.
+  if (event.repeat && event.key === 'Enter' && event.target.matches('button')) return event.preventDefault();
   if (!event.target.matches('.hotkey input')) return;
   const hotkey = hotkeyOf(event);
   if (hotkey) {
