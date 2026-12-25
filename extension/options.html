@@ -13,7 +13,18 @@
 </head>
 <body>
   <main>
-    <h1>Poplet options</h1>
+    <header>
+      <h1>Poplet options</h1>
+      <!-- A popup next to the pointer, over the dimmed source page. -->
+      <svg viewBox="0 0 176 104" aria-hidden="true">
+        <rect class="shade" x="1" y="1" width="136" height="90" rx="6"/>
+        <path d="M1 17h136M14 34h40M14 48h52M14 62h34M14 76h46"/>
+        <rect class="popup" x="78" y="30" width="96" height="72" rx="6"/>
+        <path class="bar" d="M78 44v-8a6 6 0 0 1 6-6h84a6 6 0 0 1 6 6v8z"/>
+        <path d="M90 58h72M90 71h60M90 84h68"/>
+        <path class="pointer" d="M58 42v22l5-5 4 9 4-2-4-9h7z"/>
+      </svg>
+    </header>
     <!-- options.js binds every control to the setting its name attribute gives. -->
     <form id="settings">
       <section aria-labelledby="basic">
@@ -42,25 +53,25 @@
           <p id="hotkey-help">To change a hotkey, select its field and press the new combination.</p>
           <fieldset class="hotkey">
             <legend>Turn a page into a popup and back</legend>
-            <label>Hotkey <input name="hotkeyToggle" readonly placeholder="None" aria-describedby="hotkey-help"></label>
+            <label><span class="unseen">Hotkey</span> <input name="hotkeyToggle" readonly placeholder="None" aria-describedby="hotkey-help"></label>
             <button type="button" value="clear">Clear</button>
             <button type="button" value="reset">Reset</button>
           </fieldset>
           <fieldset class="hotkey">
             <legend>Search the selected text</legend>
-            <label>Hotkey <input name="hotkeySearch" readonly placeholder="None" aria-describedby="hotkey-help"></label>
+            <label><span class="unseen">Hotkey</span> <input name="hotkeySearch" readonly placeholder="None" aria-describedby="hotkey-help"></label>
             <button type="button" value="clear">Clear</button>
             <button type="button" value="reset">Reset</button>
           </fieldset>
           <fieldset class="hotkey">
             <legend>Pin or unpin a popup</legend>
-            <label>Hotkey <input name="hotkeyPin" readonly placeholder="None" aria-describedby="hotkey-help"></label>
+            <label><span class="unseen">Hotkey</span> <input name="hotkeyPin" readonly placeholder="None" aria-describedby="hotkey-help"></label>
             <button type="button" value="clear">Clear</button>
             <button type="button" value="reset">Reset</button>
           </fieldset>
           <fieldset class="hotkey">
             <legend>Reopen the last closed popup</legend>
-            <label>Hotkey <input name="hotkeyReopen" readonly placeholder="None" aria-describedby="hotkey-help"></label>
+            <label><span class="unseen">Hotkey</span> <input name="hotkeyReopen" readonly placeholder="None" aria-describedby="hotkey-help"></label>
             <button type="button" value="clear">Clear</button>
             <button type="button" value="reset">Reset</button>
           </fieldset>
@@ -144,9 +155,11 @@
           <legend></legend>
           <label>Name <input class="name"></label>
           <label>URL <input class="url" inputmode="url" spellcheck="false"></label>
-          <button type="button" value="up">Move up</button>
-          <button type="button" value="down">Move down</button>
-          <button type="button" value="remove">Remove</button>
+          <div>
+            <button type="button" value="up">Move up</button>
+            <button type="button" value="down">Move down</button>
+            <button type="button" value="remove">Remove</button>
+          </div>
         </fieldset>
       </li>
     </template>
