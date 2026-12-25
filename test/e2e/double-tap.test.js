@@ -112,8 +112,9 @@ test('OPEN-1: a double-tap on a link in an iframe opens only the link when the p
   await page.evaluate(() => getSelection().selectAllChildren(document.body));
   await hover(page, await linkPlaces['a link in an iframe'](page));
   await doubleTap(page);
+  await expect.poll(() => popups(worker)).toMatchObject([{ url: expect.stringMatching(/\/target$/) }]);
   await page.waitForTimeout(500);
-  expect(await popups(worker)).toMatchObject([{ url: expect.stringMatching(/\/target$/) }]);
+  expect(await popups(worker)).toHaveLength(1);
 });
 
 for (const [name, between] of Object.entries({

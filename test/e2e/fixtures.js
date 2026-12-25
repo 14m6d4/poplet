@@ -255,6 +255,11 @@ async function openLinkPopup(page, worker, url) {
   return { popup, id };
 }
 
+// Closes a popup with Esc. Its page can be gone before the key has answered; the test checks that the popup is.
+async function closeWithEsc(popup) {
+  await popup.keyboard.down('Escape').catch(() => {});
+}
+
 // The id of the popup that came on record. It is not counted, because one that has just closed can still be in `before`.
 async function newPopupId(worker, before) {
   let id;
@@ -328,4 +333,4 @@ async function ready(page, { inPopup = false } = {}) {
   await session.detach();
 }
 
-module.exports = { headed, test, expect, windows, popups, workArea, focusWindow, clickMenu, ready, openLinkPopup, newPopupId, popupIds, addFrame, pointOn, linkPlaces, useEngines, searches, icon };
+module.exports = { headed, test, expect, windows, popups, workArea, focusWindow, clickMenu, ready, openLinkPopup, closeWithEsc, newPopupId, popupIds, addFrame, pointOn, linkPlaces, useEngines, searches, icon };

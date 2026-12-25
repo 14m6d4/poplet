@@ -1,4 +1,4 @@
-const { test, expect, windows, popups, popupIds, focusWindow, clickMenu, ready, openLinkPopup, newPopupId, useEngines } = require('./fixtures.js');
+const { test, expect, windows, popups, popupIds, focusWindow, clickMenu, ready, openLinkPopup, closeWithEsc, newPopupId, useEngines } = require('./fixtures.js');
 
 let normalId;
 
@@ -97,7 +97,7 @@ test('ACT-3, CLOSE-1, CLOSE-3: a link popup comes back as a link popup and a pag
   await page.keyboard.press('Alt+P');
   await expect.poll(() => popupIds(worker)).toHaveLength(1);
   await page.waitForTimeout(300); // the page hears that it is in a popup just after the popup is on record
-  await page.keyboard.down('Escape');
+  await closeWithEsc(page);
   await expect.poll(() => popups(worker)).toEqual([]);
   await openLinkPopup(source, worker, `${site}/one`);
   await focusWindow(worker, normalId);

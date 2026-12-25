@@ -1,4 +1,4 @@
-const { test, expect, windows, popups, popupIds, focusWindow, clickMenu, ready, openLinkPopup } = require('./fixtures.js');
+const { test, expect, windows, popups, popupIds, focusWindow, clickMenu, ready, openLinkPopup, closeWithEsc } = require('./fixtures.js');
 
 let normalId;
 
@@ -25,7 +25,7 @@ test('ACT-2, CLOSE-1, CLOSE-2: a pinned popup survives auto-close and still clos
   await expect.poll(() => popupIds(worker)).toEqual([id]);
   await page.waitForTimeout(300);
   expect(await popups(worker)).toMatchObject([{ id }]);
-  await popup.keyboard.down('Escape');
+  await closeWithEsc(popup);
   await expect.poll(() => popups(worker)).toEqual([]);
 });
 

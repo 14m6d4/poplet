@@ -99,7 +99,9 @@ test('CLOSE-1: a focus event that arrives while a popup is opening does not clos
 });
 
 test('CLOSE-4: a foreign popup is not closed, moved or resized', async ({ page, site, worker }) => {
+  const opened = page.context().waitForEvent('page');
   await page.evaluate((url) => { window.open(url, '', 'width=400,height=300,left=50,top=60'); }, `${site}/sign-in`);
+  await opened; // or openLinkPopup takes it for its own
   await expect.poll(() => popups(worker)).toMatchObject([{ url: `${site}/sign-in` }]);
   const [foreign] = await popups(worker);
   const { id } = await openLinkPopup(page, worker, `${site}/one`);

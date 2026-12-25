@@ -1,4 +1,4 @@
-const { test, expect, windows, popups, popupIds, focusWindow, clickMenu, openLinkPopup, newPopupId } = require('./fixtures.js');
+const { test, expect, windows, popups, popupIds, focusWindow, clickMenu, openLinkPopup, closeWithEsc, newPopupId } = require('./fixtures.js');
 
 // How the features work together with the settings nobody has changed. No test here may store one.
 let normalId;
@@ -24,7 +24,7 @@ test('ACT-1, ACT-4: maximizing a popup makes it a tab and leaves no dimming behi
 
 test('ACT-3, ACT-4: a reopened popup dims its source page until it closes by itself', async ({ page, site, worker }) => {
   const { popup } = await openLinkPopup(page, worker, `${site}/one`);
-  await popup.keyboard.down('Escape');
+  await closeWithEsc(popup);
   await expect.poll(() => popups(worker)).toEqual([]);
   await expect(dimming(page)).toHaveCount(0);
   const before = await popupIds(worker);

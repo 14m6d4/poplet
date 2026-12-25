@@ -1,4 +1,4 @@
-const { test, expect, windows, popups, popupIds, openLinkPopup, addFrame } = require('./fixtures.js');
+const { test, expect, windows, popups, popupIds, openLinkPopup, closeWithEsc, addFrame } = require('./fixtures.js');
 
 test.beforeEach(async ({ page, site }) => {
   await page.goto(`${site}/source`);
@@ -8,7 +8,7 @@ test.beforeEach(async ({ page, site }) => {
 test('CLOSE-2: Esc closes the popup it is pressed in and no other', async ({ page, site, worker }) => {
   const { id } = await openLinkPopup(page, worker, `${site}/one`);
   const { popup } = await openLinkPopup(page, worker, `${site}/two`);
-  await popup.keyboard.down('Escape');
+  await closeWithEsc(popup);
   await expect.poll(() => popupIds(worker)).toEqual([id]);
   await page.waitForTimeout(300);
   expect(await popups(worker)).toMatchObject([{ id }]);
@@ -17,7 +17,7 @@ test('CLOSE-2: Esc closes the popup it is pressed in and no other', async ({ pag
 test('CLOSE-2: Esc works from an iframe of the popup', async ({ page, site, worker }) => {
   const { popup } = await openLinkPopup(page, worker, `${site}/popup.html`);
   await (await addFrame(popup, { sandbox: '' })).locator('#link').focus();
-  await popup.keyboard.down('Escape');
+  await closeWithEsc(popup);
   await expect.poll(() => popups(worker)).toEqual([]);
 });
 
@@ -25,7 +25,7 @@ test('CLOSE-2: Esc closes a popup after the service worker was stopped', async (
   await page.bringToFront();
   const { popup } = await openLinkPopup(page, worker, `${site}/one`);
   await stopWorker();
-  await popup.keyboard.down('Escape');
+  await closeWithEsc(popup);
   await expect.poll(() => popups(options)).toEqual([]);
 });
 
@@ -134,7 +134,7 @@ test('CLOSE-2: Esc closes the popup when a dialog in it is closed or does not cl
   await popup.evaluate(() => {
     document.body.insertAdjacentHTML('beforeend', '<dialog closedby="any">Closed</dialog><dialog open>Stays</dialog>');
   });
-  await popup.keyboard.down('Escape');
+  await closeWithEsc(popup);
   await expect.poll(() => popups(worker)).toEqual([]);
 });
 
@@ -144,7 +144,7 @@ test('CLOSE-2: Esc closes the popup when a modal dialog in it does not close on 
     document.body.insertAdjacentHTML('beforeend', '<dialog closedby="None"><button>OK</button></dialog>');
     document.querySelector('dialog').showModal();
   });
-  await popup.keyboard.down('Escape');
+  await closeWithEsc(popup);
   await expect.poll(() => popups(worker)).toEqual([]);
 });
 
