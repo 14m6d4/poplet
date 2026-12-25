@@ -1,7 +1,10 @@
 let cover;
+// Ends a dimming that the service worker has not confirmed.
+let unconfirmed;
 
 // Darkens the page by this percentage; 0 makes it normal again.
 function dimPage(amount) {
+  clearTimeout(unconfirmed);
   cover?.remove();
   if (!amount) return;
   cover = document.createElement('div');
@@ -17,6 +20,14 @@ function dimPage(amount) {
   for (const [name, value] of Object.entries(style)) cover.style.setProperty(name, value, 'important');
   document.documentElement.append(cover);
   cover.showPopover();
+}
+
+// ACT-4: dims the source page at the click, because a stopped service worker needs up to a second to say so. What the
+// worker says later goes first. It says nothing when the extension is reloaded in between, and the page must not stay dark.
+function dimAhead() {
+  if (window !== top || !settings.dim) return;
+  dimPage(settings.dimAmount);
+  unconfirmed = setTimeout(() => dimPage(0), 5000);
 }
 
 chrome.runtime.onMessage.addListener((message) => {

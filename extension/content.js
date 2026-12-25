@@ -31,6 +31,7 @@ window.addEventListener('click', (event) => {
   // A click made with the keyboard has detail 0 and claims to be at 0, 0.
   const pointer = event.detail ? { x: event.screenX, y: event.screenY } : undefined;
   chrome.runtime.sendMessage({ type: 'open', url, pointer });
+  dimAhead();
 }, true);
 
 function hasNoModifier(event) {
