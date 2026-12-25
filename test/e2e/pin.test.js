@@ -210,3 +210,16 @@ test('ACT-2, ACT-1: a promoted popup has its own title back and a new popup of t
   await popup.waitForTimeout(300);
   expect(await popup.title()).toBe('/one');
 });
+
+test('KEY-1, ACT-2: a hotkey other than search works with more text selected than a message can carry', async ({ page, site, worker }) => {
+  const { popup, id } = await openLinkPopup(page, worker, `${site}/one`);
+  // To select 64 MiB takes seconds of layout, so the content scripts are told that this much is selected.
+  const session = await popup.context().newCDPSession(popup);
+  const worlds = [];
+  session.on('Runtime.executionContextCreated', ({ context }) => { if (context.name === 'Poplet') worlds.push(context.id); });
+  await session.send('Runtime.enable');
+  expect(worlds).toHaveLength(1);
+  await session.send('Runtime.evaluate', { contextId: worlds[0], expression: "Selection.prototype.toString = () => 'x'.repeat(65 * 2 ** 20)" });
+  await popup.keyboard.press('Alt+K');
+  await expectTitle(worker, id, '📌 /one');
+});
