@@ -124,6 +124,9 @@ async function onTabCreated(createdAt, { id, windowId, index, active, status, in
   const tabs = await chrome.tabs.query({ windowId });
   const previous = tabs.find((tab) => activeTabIds.includes(tab.id));
   if (previous) await chrome.tabs.update(previous.id, { active: true });
+  // The tab brought its window in front of the opener. Without this, closing the new popup would focus that window,
+  // and auto-close would take the opener too.
+  await chrome.windows.update(Number(openerId), { focused: true }).catch(() => {}); // closed by now
   await openPopup({ tabId: id }, 'link', { id: opener.tabId, windowId: Number(openerId), incognito });
   await record(false);
 }
