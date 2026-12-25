@@ -6,6 +6,6 @@ for (const type of ['keydown', 'keyup']) {
     if (!action) return;
     event.preventDefault();
     event.stopImmediatePropagation();
-    if (type === 'keydown' && !event.repeat) chrome.runtime.sendMessage({ type: action, text: selectedText() });
+    if (type === 'keydown' && !event.repeat) chrome.runtime.sendMessage({ type: action, text: action === 'hotkeySearch' ? selectedText() : undefined });
   }, true);
 }
