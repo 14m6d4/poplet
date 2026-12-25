@@ -181,11 +181,9 @@ test('ACT-2: the mark stays when the popup navigates to a PDF, reloads it or com
 test('ACT-2: a PDF keeps its name when it is pinned, and has its own title back after', async ({ page, site, worker }) => {
   const { id } = await openLinkPopup(page, worker, `${site}/titled.pdf`);
   await expectTitle(worker, id, 'My paper');
-  for (let round = 0; round < 2; round++) {
+  for (const title of ['📌 My paper', 'My paper', '📌 My paper']) {
     await clickMenu(worker, 'pin', id);
-    await expectTitle(worker, id, '📌 My paper');
-    await clickMenu(worker, 'pin', id);
-    await expectTitle(worker, id, 'My paper');
+    await expectTitle(worker, id, title);
   }
 });
 

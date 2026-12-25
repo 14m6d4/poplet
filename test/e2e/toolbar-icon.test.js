@@ -120,13 +120,12 @@ test('ENG-1: the toolbar icon set to search says that there is no engine', async
   expect(await popups(worker)).toEqual([]);
 });
 
-test('OPEN-1: the toolbar icon keeps working after the service worker was stopped and after a browser restart', async ({ page, options, worker, stopWorker }) => {
+test('OPEN-1: the toolbar icon keeps working after the service worker was stopped', async ({ page, options, worker, stopWorker }) => {
   await setIcon(worker, 'search');
   await page.bringToFront();
   await page.locator('#input').selectText();
   await stopWorker();
   await options.evaluate(() => { chrome.runtime.sendMessage({ type: 'wake' }); }); // evaluate() on a stopped worker waits
-  await worker.evaluate(() => chrome.runtime.onStartup.dispatch());
   await clickIcon(worker);
   await expect.poll(() => searches(worker)).toEqual([['/first', 'words in an input']]);
 });

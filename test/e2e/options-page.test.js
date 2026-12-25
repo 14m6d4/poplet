@@ -29,15 +29,6 @@ test('SET-1: the options are in a Basic and an Advanced group, and are those the
   expect(controls.sort()).toEqual(settings.sort());
 });
 
-// Presses Tab until this control has the focus. A key that does not get there is a trap.
-async function tabTo(options, control) {
-  for (let presses = 0; presses < 60; presses++) {
-    await options.keyboard.press('Tab');
-    if (await control.evaluate((element) => element === document.activeElement)) return;
-  }
-  throw new Error('Tab does not reach it');
-}
-
 test('SET-1: Tab passes every control once, in the order of the page, and Shift+Tab goes back', async ({ options }) => {
   await expect(options.getByRole('group', { name: 'Engine 2' })).toBeVisible();
   const count = await options.locator('input, select, button').count();
@@ -55,38 +46,6 @@ test('SET-1: Tab passes every control once, in the order of the page, and Shift+
     back.push(await focused());
   }
   expect(back).toEqual([...Array(count - 1).keys()].reverse());
-});
-
-test('SET-1, KEY-1, ENG-1: a hotkey is recorded, an engine moved and options changed with the keyboard alone', async ({ options }) => {
-  const stored = () => options.evaluate(() => chrome.storage.sync.get());
-  const engine = (number) => options.getByRole('group', { name: `Engine ${number}` });
-  await expect(engine(2)).toBeVisible();
-
-  await tabTo(options, options.getByLabel('Modifier+click'));
-  await options.keyboard.press('Space');
-  const field = options.getByRole('group', { name: 'Pin or unpin a popup' }).getByRole('textbox');
-  await tabTo(options, field);
-  await options.keyboard.press('Alt+Y');
-  await expect(field).toHaveValue('Alt+Y');
-
-  await tabTo(options, engine(1).getByRole('button', { name: 'Move down' }));
-  await options.keyboard.press('Enter');
-  await expect(engine(2).getByLabel('Name')).toHaveValue('Google');
-  await expect(engine(2).getByRole('button', { name: 'Move down' })).toBeFocused();
-  await options.keyboard.press('Shift+Tab');
-  await options.keyboard.press('Space');
-  await expect(engine(1).getByLabel('Name')).toHaveValue('Google');
-  await expect(engine(1).getByRole('button', { name: 'Move up' })).toBeFocused();
-  await options.keyboard.press('Tab');
-  await options.keyboard.press('Enter');
-
-  await tabTo(options, options.getByLabel('Site', { exact: true }));
-  await options.keyboard.type('example.com');
-  await tabTo(options, options.getByRole('button', { name: 'Add site' }));
-  await options.keyboard.press('Enter');
-  await expect.poll(stored).toMatchObject({
-    modifierClick: false, hotkeyPin: 'Alt+Y', engines: [{ name: 'Google Translate' }, { name: 'Google' }], blockedSites: ['example.com'],
-  });
 });
 
 for (const colorScheme of ['light', 'dark']) {

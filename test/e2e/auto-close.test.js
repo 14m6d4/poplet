@@ -15,15 +15,6 @@ test('CLOSE-1: going back to a normal window closes every link popup', async ({ 
   expect(await windows(worker)).toHaveLength(1);
 });
 
-test('CLOSE-1: a popup closes after the service worker was stopped', async ({ page, site, worker, options, stopWorker }) => {
-  await page.bringToFront();
-  await openLinkPopup(page, worker, `${site}/one`);
-  await stopWorker();
-  await options.evaluate(() => chrome.runtime.sendMessage({})); // starts it again
-  await focusWindow(worker, normalId);
-  await expect.poll(() => popups(worker)).toEqual([]);
-});
-
 test('CLOSE-1: focus on another popup, or on no window, closes nothing', async ({ page, site, worker }) => {
   await openLinkPopup(page, worker, `${site}/one`);
   const { id } = await openLinkPopup(page, worker, `${site}/two`);

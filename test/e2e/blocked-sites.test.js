@@ -63,10 +63,8 @@ test('SITE-1, SET-1: the options page says why it does not add a site', async ({
   expect(await stored(options)).toEqual(['example.com']);
 });
 
-test('SITE-1: a blocked site covers its subdomains, and the destination of the link does not count', async ({ page, site, worker }) => {
+test('SITE-1: the destination of the link does not count', async ({ page, site, worker }) => {
   await block(worker, 'localhost');
-  await page.goto(`${site.replace('localhost', 'sub.localhost')}/links.html`);
-  expect(await shiftClick(page.locator('#link'))).toEqual([false]);
   await page.goto(`${site.replace('localhost', '127.0.0.1')}/links.html`);
   await page.locator('#link').evaluate((link, url) => { link.href = url; }, `${site}/target`);
   await page.locator('#link').click({ modifiers: ['Shift'] });

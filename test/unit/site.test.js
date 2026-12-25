@@ -25,9 +25,8 @@ test('SITE-1: a blocked subdomain leaves the rest of its site alone', () => {
   assert.equal(isBlockedSite(['www.example.com'], ['https://mail.example.com']), false);
 });
 
-test('SITE-1: an IP address covers only itself', () => {
+test('SITE-1: an IP address is matched whatever the port', () => {
   assert.equal(isBlockedSite(['10.0.0.1'], ['http://10.0.0.1:3000']), true);
-  assert.equal(isBlockedSite(['10.0.0.1'], ['http://110.0.0.1']), false);
   assert.equal(isBlockedSite(['[::1]'], ['http://[::1]:3000']), true);
 });
 

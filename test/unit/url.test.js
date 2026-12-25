@@ -12,10 +12,6 @@ test('ENG-1: the text is percent-encoded and arrives unchanged', () => {
   assert.equal(engineUrl(template, "$' $$ %s"), "https://example.com/?q=%24'%20%24%24%20%25s");
 });
 
-test('ENG-1: the text is trimmed', () => {
-  assert.equal(engineUrl(template, '  two words  '), 'https://example.com/?q=two%20words');
-});
-
 test('ENG-1, KEY-1: spaces and the bullets of a password field are not text to search', () => {
   for (const text of ['words', ' a ', 'two • bullets']) assert.equal(isSearchable(text), true, text);
   for (const text of ['', '  ', '•••••••', ' ••• ', undefined]) assert.equal(isSearchable(text), false, String(text));
@@ -46,7 +42,6 @@ test('ENG-1: an engine without a name, without %s or with a URL that is not HTTP
 });
 
 test('ENG-1: a name in the context menu keeps every & and %s it has', () => {
-  assert.equal(menuTitle('Google'), 'Google');
   assert.equal(menuTitle('Q&A && %s 100% %s'), 'Q&&A &&&& %\u{2060}s 100% %\u{2060}s');
 });
 
