@@ -1,6 +1,6 @@
 const { test, expect, popups } = require('./fixtures.js');
 
-// The start of a trigger or hotkey wakes the service worker, so that it runs by the time that one fires.
+// The start of a trigger or hotkey, and a right-click, wake the service worker, so that it runs by the time it is needed.
 
 test.beforeEach(async ({ page, site }) => {
   await page.goto(`${site}/links.html`);
@@ -83,3 +83,39 @@ for (const [name, stored, shift, alt] of [
     expect(await wakes()).toBe(shift + alt);
   });
 }
+
+test('OPEN-1: a right-click starts a stopped service worker and does nothing else', async ({ page, worker, stopWorker }) => {
+  await stopWorker();
+  await page.locator('#link').click({ button: 'right' });
+  // On a stopped worker this would wait forever.
+  expect(await popups(worker)).toEqual([]);
+});
+
+for (const [name, stored, count] of [
+  ['the context menu is on', {}, 1],
+  ['the site is blocked, where the menu still works', { blockedSites: ['localhost'] }, 1],
+  ['the context menu is off', { contextMenu: false }, 0],
+]) {
+  test(`OPEN-1, SITE-1: when ${name}, a right-click wakes ${count ? 'the worker' : 'nothing'}`, async ({ page, worker }) => {
+    await worker.evaluate((settings) => chrome.storage.sync.set(settings), stored);
+    await page.reload();
+    const wakes = await countWakes(page, worker);
+    await page.evaluate(() => window.dispatchEvent(new MouseEvent('contextmenu', { button: 2 })));
+    expect(await wakes()).toBe(0);
+    await page.locator('#link').click({ button: 'right' });
+    expect(await wakes()).toBe(count);
+  });
+}
+
+test('OPEN-1: a right-click in a page that outlived an update of the extension raises no error', async ({ context, page, worker }) => {
+  const session = await context.newCDPSession(page);
+  // Errors of content scripts only show in the protocol.
+  const errors = [];
+  session.on('Runtime.exceptionThrown', ({ exceptionDetails }) => errors.push(exceptionDetails.exception?.description));
+  await session.send('Runtime.enable');
+  await worker.evaluate(() => { setTimeout(() => chrome.runtime.reload()); });
+  await page.waitForTimeout(1000);
+  await page.locator('#link').click({ button: 'right' });
+  await page.waitForTimeout(300);
+  expect(errors).toEqual([]);
+});
