@@ -265,6 +265,22 @@ test('OPEN-4, CLOSE-1: only the first focus within a second of the new tab is no
   await expect.poll(() => popups(worker)).toEqual([]);
 });
 
+test('OPEN-4, CLOSE-1, ACT-4: going back closes the popups and ends the dimming while a page opened by script still loads', async ({ page, site, worker }) => {
+  const cover = page.locator('html > [popover]');
+  const { popup } = await openLinkPopup(page, worker, `${site}/one`);
+  await expect(cover).toHaveCount(1);
+  await focusNormalWithNextTab(worker);
+  await popup.evaluate(() => { window.open('/endless-page'); });
+  await expect.poll(() => popupIds(worker)).toHaveLength(2);
+  await page.waitForTimeout(300);
+  expect(await popups(worker)).toHaveLength(2);
+  await expect(cover).toHaveCount(1);
+
+  await focusWindow(worker, normalId);
+  await expect.poll(() => popups(worker)).toEqual([]);
+  await expect(cover).toHaveCount(0);
+});
+
 test('OPEN-4, CLOSE-4: a foreign popup, and what it opens, is left alone', async ({ context, page, site, worker }) => {
   await worker.evaluate(() => chrome.storage.sync.set({ autoClose: false })); // the tab gives the normal window the focus
   const { popup } = await openLinkPopup(page, worker, `${site}/one`);

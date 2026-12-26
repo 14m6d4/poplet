@@ -448,7 +448,8 @@ async function openPopup(content, kind, sourceTab, pointer, { bounds, pinned } =
     throw error;
   }));
   await tellIfInPopup(popup.tabs[0].id);
-  if (url) await showIfNoPage(popup.tabs[0].id);
+  // Not awaited: a tab opened from a popup holds up inOrder() until this function is done, and a server can take minutes.
+  if (url) showIfNoPage(popup.tabs[0].id);
 }
 
 const NO_PAGE = chrome.runtime.getURL('no-page.html');
