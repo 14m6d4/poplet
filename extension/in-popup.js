@@ -86,6 +86,18 @@ function openElements() {
   return rootsIn(document).flatMap((root) => [...root.querySelectorAll(OPEN)]);
 }
 
+// The browser stops the service worker after 30 idle seconds, and Esc and the hotkeys then wait for it to start. An empty
+// message while the user does something in the popup keeps it running. Not on scroll, which a page can do by itself.
+let wokenAt = -Infinity;
+for (const type of ['pointermove', 'wheel', 'keydown']) {
+  window.addEventListener(type, ({ isTrusted, timeStamp }) => {
+    if (!inPopup || !isTrusted || !chrome.runtime?.id || timeStamp - wokenAt < 5000) return;
+    wokenAt = timeStamp;
+    // Rejects when an update of the extension comes in between.
+    chrome.runtime.sendMessage({ type: 'wake' }).catch(() => {});
+  }, { capture: true, passive: true });
+}
+
 // What was open before the page got the key, to see afterwards whether the page closed any of it.
 let openBeforeEsc = [];
 window.addEventListener('keydown', (event) => {
