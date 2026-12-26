@@ -37,7 +37,11 @@ function hasFrame(parent, name) {
 // The browser opens a new tab for "_blank" and for any name it does not find.
 function asksForNewTab(link) {
   const target = link.getAttribute('target') || document.querySelector('base[target]')?.target;
-  if (!target || ['_self', '_parent', '_top'].includes(target.toLowerCase()) || hasFrame(top, target)) return false;
+  if (!target) return false;
+  const keyword = target.toLowerCase();
+  // "_blank" never names a frame, so there is nothing to look for.
+  if (keyword === '_blank') return true;
+  if (['_self', '_parent', '_top'].includes(keyword) || hasFrame(top, target)) return false;
   // A window does not list its frames in shadow DOM.
   return !rootsIn(document).some((root) => root.querySelector(`iframe[name="${CSS.escape(target)}"]`));
 }

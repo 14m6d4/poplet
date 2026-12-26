@@ -313,6 +313,22 @@ for (const [name, find] of Object.entries({
   });
 }
 
+// The browser never takes "_blank", in any case, for the name of a frame.
+for (const [target, selector] of [['_blank', '#blank'], ['_BLANK', '#blank'], ['_Blank', '#base']]) {
+  test(`OPEN-4: a plain click on a ${selector} link with target ${target} navigates the popup, not the iframe of that name`, async ({ page, site, worker }) => {
+    const { popup, id } = await openLinkPopup(page, worker, `${site}/popup.html`);
+    await popup.evaluate(([target, selector]) => {
+      document.querySelector(selector === '#base' ? 'base' : selector).target = target;
+      document.body.insertAdjacentHTML('beforeend', `<iframe name="${target}"></iframe>`);
+    }, [target, selector]);
+    await popup.click(selector);
+    await popup.waitForURL(`${site}/target`);
+    await page.waitForTimeout(300);
+    expect(await windows(worker)).toMatchObject([{ id: normalId }, { id, url: `${site}/target` }]);
+    expect(await tabsOf(worker, normalId)).toHaveLength(1);
+  });
+}
+
 for (const [name, html] of Object.entries({
   'a nested iframe': '<iframe srcdoc="<iframe name=help></iframe>"></iframe>',
   'an iframe in shadow DOM': '<div id="host"></div>',
