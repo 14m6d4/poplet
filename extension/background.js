@@ -13,6 +13,7 @@ chrome.runtime.onMessage.addListener((message, sender) => {
   if (message.type === 'hotkeyReopen') reopen(sender.tab);
   if (message.type === 'inPopup?') tellIfInPopup(sender.tab.id, { documentId: sender.documentId });
   if (message.type === 'closePopup') closePopup(sender.tab.windowId);
+  if (message.menu) chrome.storage.session.set({ lastMenu: { ...message.menu, tabId: sender.tab?.id, frameId: sender.frameId } });
 });
 
 // The tab of a popup goes before its window does. A window that goes without its tab was not closed: the tab lives
@@ -38,7 +39,9 @@ chrome.tabs.onCreated.addListener((tab) => {
 
 chrome.tabs.onAttached.addListener((tabId) => tellIfInPopup(tabId));
 
-chrome.tabs.onUpdated.addListener((tabId, { url, title }, tab) => {
+chrome.tabs.onUpdated.addListener((tabId, { url, title, status }, tab) => {
+  // The next page in the tab has had no menu. When it was another tab, menuPointer() only waits for the page again.
+  if (url || status === 'loading') chrome.storage.session.remove('lastMenu');
   if (url) rememberUrl(tab);
   if (title) tellTitle(tab, title);
 });
@@ -164,9 +167,7 @@ chrome.contextMenus.onClicked.addListener(async ({ menuItemId, linkUrl, srcUrl, 
   if (menuItemId === 'promote') return promote(tab);
   if (menuItemId === 'pin') return togglePin(tab);
   // A page without content scripts has no pointer position to give, and the page around a PDF viewer an old one.
-  const pointer = hasTab
-    ? await chrome.tabs.sendMessage(tab.id, { type: 'menuPointer?' }, { frameId }).catch(() => undefined)
-    : undefined;
+  const pointer = hasTab ? await menuPointer(tab.id, frameId) : undefined;
   if (menuItemId === 'openPage') return openPage(tab, pointer);
   // OPEN-2: an image inside a link opens the link.
   const url = linkUrl ?? srcUrl;
@@ -177,6 +178,17 @@ chrome.contextMenus.onClicked.addListener(async ({ menuItemId, linkUrl, srcUrl, 
   }
   if (menuItemId.startsWith('engine-')) search(selectionText, tab, Number(menuItemId.slice('engine-'.length)), pointer);
 });
+
+// Asks the page where its menu was. A busy one can take seconds to answer: then what it told at the right-click counts,
+// unless the last menu was elsewhere.
+function menuPointer(tabId, frameId) {
+  const answer = chrome.tabs.sendMessage(tabId, { type: 'menuPointer?' }, { frameId }).catch(() => undefined);
+  const told = new Promise((resolve) => setTimeout(resolve, 50)).then(async () => {
+    const { lastMenu } = await chrome.storage.session.get('lastMenu');
+    return lastMenu?.tabId === tabId && lastMenu.frameId === frameId ? lastMenu.pointer : answer;
+  });
+  return Promise.race([answer, told]);
+}
 
 chrome.action.onClicked.addListener(async (tab) => {
   const { toolbarIcon, engines } = await loadSettings();

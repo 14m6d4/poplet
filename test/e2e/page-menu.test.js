@@ -1,4 +1,4 @@
-const { test, expect, popups, windows, workArea, focusWindow, clickMenu, openLinkPopup, popupIds, useEngines, searches, icon } = require('./fixtures.js');
+const { test, expect, popups, windows, workArea, focusWindow, clickMenu, ready, openLinkPopup, popupIds, useEngines, searches, icon } = require('./fixtures.js');
 
 test.beforeEach(async ({ page, site, worker }) => {
   await page.goto(`${site}/form.html`);
@@ -108,6 +108,84 @@ test('POS-1, OPEN-3: a page that the context menu turns into a popup opens next 
   await clickMenu(worker, 'openPage', source.id);
   await expect.poll(() => popups(worker)).toMatchObject([{ left: x + 10, top: Math.min(y, area.top + area.height - 900) }]);
 });
+
+// The page answers nothing until the dialog that this gives is closed.
+async function freeze(page) {
+  const dialog = page.waitForEvent('dialog');
+  await page.evaluate(() => { setTimeout(() => alert('busy')); });
+  return dialog;
+}
+
+// Right-clicks the page there, and waits until the service worker knows. Gives the point on the screen.
+async function openMenu(page, worker, x, y) {
+  await page.evaluate(() => addEventListener('contextmenu', (event) => { window.at = { x: event.screenX, y: event.screenY }; }));
+  await page.mouse.click(x, y, { button: 'right' });
+  const at = await page.evaluate(() => window.at);
+  await expect.poll(() => lastMenu(worker)).toMatchObject({ pointer: at });
+  return at;
+}
+
+const lastMenu = (worker) => worker.evaluate(async () => (await chrome.storage.session.get('lastMenu')).lastMenu);
+
+// Where a popup of the default size goes: right of the pointer and as high as there is room for it, or in the centre.
+async function placeFor(worker, pointer) {
+  const { left, top, width, height } = await workArea(worker);
+  if (pointer) return { left: pointer.x + 10, top: Math.min(pointer.y, top + height - 900) };
+  return { left: Math.round(left + (width - 900) / 2), top: Math.round(top + (height - 900) / 2) };
+}
+
+test('POS-1, OPEN-1: a page that is too busy to answer does not hold up the popup, which opens next to where the menu was', async ({ page, site, options, worker, stopWorker }) => {
+  await page.bringToFront();
+  const [source] = await windows(worker);
+  const at = await openMenu(page, worker, 50, 300);
+  await stopWorker();
+  await options.evaluate(() => { chrome.runtime.sendMessage({ type: 'wake' }); }); // evaluate() on a stopped worker waits
+  const dialog = await freeze(page);
+  await clickMenu(worker, 'openTarget', source.id, { linkUrl: `${site}/target` });
+  await expect.poll(() => popups(worker)).toMatchObject([await placeFor(worker, at)]);
+  await dialog.accept();
+});
+
+test('POS-1: a menu opened with the keyboard in a busy page has no pointer, also after one with the mouse', async ({ page, site, worker }) => {
+  const [source] = await windows(worker);
+  await openMenu(page, worker, 50, 300);
+  await page.keyboard.press('ContextMenu');
+  await expect.poll(async () => (await lastMenu(worker)).pointer).toBeUndefined();
+  const dialog = await freeze(page);
+  await clickMenu(worker, 'openTarget', source.id, { linkUrl: `${site}/target` });
+  await expect.poll(() => popups(worker)).toMatchObject([await placeFor(worker)]);
+  await dialog.accept();
+});
+
+for (const [name, menuElsewhere] of [
+  ['another tab', async ({ context, page, site, worker }) => {
+    const other = await context.newPage();
+    await other.goto(`${site}/form.html`);
+    await ready(other);
+    await openMenu(other, worker, 50, 300);
+    await page.bringToFront();
+  }],
+  ['an iframe', async ({ page, site, worker }) => {
+    await page.goto(`${site}/text.html`);
+    await page.frameLocator('#frame').locator('#words').click({ button: 'right' });
+    await expect.poll(async () => (await lastMenu(worker))?.frameId).toBeGreaterThan(0);
+  }],
+  ['the page before', async ({ page, site, worker }) => {
+    await openMenu(page, worker, 50, 300);
+    await page.goto(`${site}/text.html`);
+  }],
+]) {
+  test(`POS-1: a popup from a busy page does not open where the menu of ${name} was`, async ({ context, page, site, worker }) => {
+    const [source] = await windows(worker);
+    await menuElsewhere({ context, page, site, worker });
+    const dialog = await freeze(page);
+    await clickMenu(worker, 'openTarget', source.id, { linkUrl: `${site}/target` });
+    await page.waitForTimeout(500);
+    expect(await popups(worker)).toEqual([]);
+    await dialog.accept();
+    await expect.poll(() => popups(worker)).toMatchObject([await placeFor(worker)]);
+  });
+}
 
 // Edge shows a PDF in a guest of its own, and the browser gives a click in there no real tab.
 for (const [name, noTab] of [['a tab without an id', { id: -1, windowId: -1, incognito: false }], ['no tab', undefined]]) {

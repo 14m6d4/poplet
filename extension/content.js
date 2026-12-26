@@ -34,10 +34,11 @@ window.addEventListener('click', (event) => {
 }, true);
 
 // The browser stops the service worker after 30 idle seconds, and a start takes longer than all the rest of opening a
-// popup. So the first key or press of what can become a trigger or hotkey starts it. The worker does nothing for it.
-function wakeWorker() {
+// popup. So the first key or press of what can become a trigger or hotkey starts it. The worker does nothing for it, but
+// keep the place of a context menu.
+function wakeWorker(news) {
   // Rejects when an update of the extension comes in between.
-  chrome.runtime.sendMessage({ type: 'wake' }).catch(() => {});
+  chrome.runtime.sendMessage({ type: 'wake', ...news }).catch(() => {});
 }
 
 window.addEventListener('keydown', (event) => {
