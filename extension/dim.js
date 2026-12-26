@@ -1,10 +1,10 @@
 let cover;
-// Ends a dimming that the service worker has not confirmed.
+// The connection to the service worker while it has not yet said whether the page stays dimmed.
 let unconfirmed;
 
 // Darkens the page by this percentage; 0 makes it normal again.
 function dimPage(amount) {
-  clearTimeout(unconfirmed);
+  unconfirmed?.disconnect();
   cover?.remove();
   if (!amount) return;
   cover = document.createElement('div');
@@ -23,11 +23,13 @@ function dimPage(amount) {
 }
 
 // ACT-4: dims the source page at the click, because a stopped service worker needs up to a second to say so. What the
-// worker says later goes first. It says nothing when the extension is reloaded in between, and the page must not stay dark.
+// worker says later goes first. When it stops or the extension is reloaded before that, the connection breaks.
 function dimAhead() {
-  if (window !== top || !settings.dim) return;
+  // A page that is dark already belongs to another popup, whose dimming must not end with this connection.
+  if (window !== top || !settings.dim || cover?.isConnected) return;
   dimPage(settings.dimAmount);
-  unconfirmed = setTimeout(() => dimPage(0), 5000);
+  unconfirmed = chrome.runtime.connect();
+  unconfirmed.onDisconnect.addListener(() => dimPage(0));
 }
 
 chrome.runtime.onMessage.addListener((message) => {

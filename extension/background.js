@@ -478,6 +478,9 @@ async function addressOf(tabId) {
   }
 }
 
+// Without a listener the browser breaks the connection at once. See dimAhead().
+chrome.runtime.onConnect.addListener(() => {});
+
 // The page has dimmed itself at the click. Without a popup nothing else would end that.
 async function openFromPage({ url, pointer }, tab) {
   try {

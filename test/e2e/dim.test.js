@@ -1,4 +1,4 @@
-const { test, expect, popups, popupIds, focusWindow, windows } = require('./fixtures.js');
+const { test, expect, popups, popupIds, newPopupId, openLinkPopup, focusWindow, windows } = require('./fixtures.js');
 
 test.beforeEach(async ({ page, site, worker }) => {
   await page.goto(`${site}/links.html`);
@@ -191,7 +191,6 @@ test('ACT-4: the page is dimmed at the click, and no longer when no popup opens'
   await expectShade(page, dimmed);
   await finish('fail');
   await expect.poll(() => worker.evaluate(() => errors)).toEqual(['no window']);
-  // The page would get there by itself too, but only after 5 seconds.
   expect(await worker.evaluate(() => told)).toEqual([0]);
   await expectShade(page, white);
 });
@@ -235,7 +234,71 @@ test('ACT-4: the page does not stay dark when the extension is reloaded before t
   await asked();
   await expectShade(page, dimmed);
   await worker.evaluate(() => { setTimeout(() => chrome.runtime.reload()); });
-  await expect.poll(() => shades(page), { timeout: 10000 }).toEqual([white, white]);
+  await expectShade(page, white);
+});
+
+test('ACT-4: the page does not stay dark when the service worker is stopped before the popup opens', async ({ page, worker, stopWorker }) => {
+  const { asked } = await holdWindows(worker);
+  await page.locator('#link').click(shift);
+  await asked();
+  await expectShade(page, dimmed);
+  await stopWorker();
+  await expectShade(page, white);
+});
+
+test('ACT-4: a second click keeps the dimming of the first popup when the service worker is stopped', async ({ page, worker, options, stopWorker }) => {
+  await page.bringToFront();
+  await open(page, worker);
+  await expectShade(page, dimmed);
+  const { asked } = await holdWindows(worker);
+  await page.locator('#link').click(shift);
+  await asked();
+  await stopWorker();
+  await page.waitForTimeout(500);
+  await expectShade(page, dimmed);
+  await close(options);
+  await expectShade(page, white);
+});
+
+test('ACT-4: the page stays dimmed while a popup needs long to open', async ({ page, worker }) => {
+  const { asked, finish } = await holdWindows(worker);
+  await page.locator('#link').click(shift);
+  await asked();
+  await page.waitForTimeout(6000);
+  expect(await worker.evaluate(() => told)).toEqual([]);
+  await expectShade(page, dimmed);
+  await finish('open');
+  await expect.poll(() => worker.evaluate(() => told)).toEqual([20]);
+  await expectShade(page, dimmed);
+  await close(worker);
+  await expectShade(page, white);
+});
+
+test('ACT-4: a popup that is the source page is dimmed at the click, until the popup it opened closes', async ({ page, site, worker }) => {
+  const { popup, id } = await openLinkPopup(page, worker, `${site}/popup.html`);
+  const { asked, finish } = await holdWindows(worker);
+  await popup.locator('#plain').click(shift);
+  await asked();
+  await expectShade(popup, dimmed);
+  await finish('open');
+  const next = await newPopupId(worker, [id]);
+  await expectShade(popup, dimmed);
+  await worker.evaluate((windowId) => chrome.windows.remove(windowId), next);
+  await expectShade(popup, white);
+});
+
+test('ACT-4: a page in an incognito window is dimmed until its popup closes', async ({ incognitoPopup, options }) => {
+  // Playwright does not attach to incognito windows, but the extension can take a picture.
+  const shade = () => options.evaluate(async () => {
+    const { id } = (await chrome.windows.getAll()).find((window) => window.incognito && window.type === 'normal');
+    const image = await createImageBitmap(await (await fetch(await chrome.tabs.captureVisibleTab(id, { format: 'png' }))).blob());
+    const canvas = new OffscreenCanvas(image.width, image.height).getContext('2d');
+    canvas.drawImage(image, 0, 0);
+    return canvas.getImageData(1, 1, 1, 1).data[0];
+  });
+  await expect.poll(shade).toBe(dimmed);
+  await options.evaluate((id) => chrome.windows.remove(id), incognitoPopup.id);
+  await expect.poll(shade).toBe(white);
 });
 
 test('ACT-4: a page that is left while the popup opens is not dark after going back', async ({ page, site, worker }) => {
