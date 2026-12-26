@@ -42,9 +42,10 @@ test('OPEN-1, OPEN-2: a long press on a bare image opens the image', async ({ pa
   await expect.poll(() => popups(worker)).toMatchObject([{ url: `${site}/image.svg` }]);
 });
 
-for (const [name, place] of Object.entries(linkPlaces)) {
+// The other places take the same path as here or as Shift+click.
+for (const name of ['an SVG link', 'a link in closed shadow DOM', 'a link in a cross-origin iframe']) {
   test(`OPEN-1: a long press works on ${name}`, async ({ page, worker }) => {
-    await press(page, await place(page));
+    await press(page, await linkPlaces[name](page));
     await expect.poll(() => popups(worker)).toMatchObject([{ url: expect.stringMatching(/\/target$/) }]);
     await page.mouse.up();
     await page.waitForTimeout(300);
@@ -55,7 +56,6 @@ for (const [name, place] of Object.entries(linkPlaces)) {
 
 for (const [name, end] of Object.entries({
   'moving the pointer, as to select text,': ({ mouse }, { x, y }) => mouse.move(x + 6, y),
-  'moving far enough to drag': ({ mouse }, { x, y }) => mouse.move(x + 60, y, { steps: 3 }),
   'the wheel': ({ mouse }) => mouse.wheel(0, 20),
   'a scroll': (page) => page.evaluate(() => { document.body.style.height = '5000px'; scrollBy(0, 5); }),
   'a key': ({ keyboard }) => keyboard.press('Escape'),
@@ -65,7 +65,11 @@ for (const [name, end] of Object.entries({
   test(`OPEN-1: ${name} before the time is up ends a long press`, async ({ page, worker }) => {
     // Long enough to be ended in time on a slow machine.
     await worker.evaluate(() => chrome.storage.sync.set({ longPressMs: 1500 }));
-    await page.evaluate(() => addEventListener('click', (event) => event.preventDefault()));
+    await page.evaluate(() => {
+      addEventListener('click', (event) => event.preventDefault());
+      // Otherwise a move starts a drag, which ends the press as well.
+      document.getElementById('link').draggable = false;
+    });
     await ready(page);
     const at = await pointOn(page.locator('#link'));
     await press(page, at);

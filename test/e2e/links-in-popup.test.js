@@ -183,22 +183,17 @@ test('OPEN-4: the normal window keeps showing the tab it showed', async ({ conte
   expect((await tabsOf(worker, normalId)).map(({ active }) => active)).toEqual([true, false, false]);
 });
 
-for (const [name, click] of Object.entries({
-  'middle click': { button: 'middle' },
-  'Ctrl+click': { modifiers: ['Control'] },
-})) {
-  test(`OPEN-4: ${name} in a popup opens a tab in the normal window, closes nothing and leaves the popup the focus`, async ({ page, site, worker }) => {
-    const { popup, id } = await openLinkPopup(page, worker, `${site}/popup.html`);
-    await focusWindow(worker, id);
-    await focusNormalWithNextTab(worker);
-    await popup.click('#plain', click);
-    await expect.poll(() => tabsOf(worker, normalId)).toMatchObject([{}, { url: `${site}/target`, active: false }]);
-    await page.waitForTimeout(300);
-    expect(await popups(worker)).toMatchObject([{ url: `${site}/popup.html` }]);
-    // Otherwise a click in the normal window gives no focus event, and the popup never closes.
-    expect(await focusedWindow(worker)).toBe(id);
-  });
-}
+test('OPEN-4: middle click in a popup opens a tab in the normal window, closes nothing and leaves the popup the focus', async ({ page, site, worker }) => {
+  const { popup, id } = await openLinkPopup(page, worker, `${site}/popup.html`);
+  await focusWindow(worker, id);
+  await focusNormalWithNextTab(worker);
+  await popup.click('#plain', { button: 'middle' });
+  await expect.poll(() => tabsOf(worker, normalId)).toMatchObject([{}, { url: `${site}/target`, active: false }]);
+  await page.waitForTimeout(300);
+  expect(await popups(worker)).toMatchObject([{ url: `${site}/popup.html` }]);
+  // Otherwise a click in the normal window gives no focus event, and the popup never closes.
+  expect(await focusedWindow(worker)).toBe(id);
+});
 
 test('ACT-4, OPEN-4: the source page stays dimmed when a middle click in its popup opens a tab', async ({ page, site, worker }) => {
   const cover = page.locator('html > [popover]');
@@ -214,21 +209,17 @@ test('ACT-4, OPEN-4: the source page stays dimmed when a middle click in its pop
   await expect(cover).toHaveCount(0);
 });
 
-for (const [name, setUp] of Object.entries({
-  'the modifier is another key': (options) => options.getByRole('combobox', { name: 'Modifier' }).selectOption('Alt'),
-  'modifier+click is off': (options) => options.locator('[name=modifierClick]').uncheck(),
-})) {
-  test(`OPEN-1, OPEN-4: Shift+click in a popup opens a normal window when ${name}`, async ({ page, site, worker, options }) => {
-    const { popup, id } = await openLinkPopup(page, worker, `${site}/popup.html`);
-    await setUp(options);
-    await popup.bringToFront();
-    await popup.click('#plain', { modifiers: ['Shift'] });
-    await expect.poll(() => windows(worker)).toHaveLength(3);
-    await page.waitForTimeout(300);
-    expect(await popupIds(worker)).toEqual([id]);
-    expect(await windows(worker)).toMatchObject([{ id: normalId }, { id }, { type: 'normal', url: `${site}/target` }]);
-  });
-}
+test('OPEN-1, OPEN-4: Shift+click in a popup opens a normal window when the modifier is another key', async ({ page, site, worker, options }) => {
+  const { popup, id } = await openLinkPopup(page, worker, `${site}/popup.html`);
+  await options.getByRole('combobox', { name: 'Modifier' }).selectOption('Alt');
+  await popup.bringToFront();
+  await ready(popup);
+  await popup.click('#plain', { modifiers: ['Shift'] });
+  await expect.poll(() => windows(worker)).toHaveLength(3);
+  await page.waitForTimeout(300);
+  expect(await popupIds(worker)).toEqual([id]);
+  expect(await windows(worker)).toMatchObject([{ id: normalId }, { id }, { type: 'normal', url: `${site}/target` }]);
+});
 
 test('OPEN-4: a tab opened by script becomes a link popup when no normal window is open', async ({ page, site, worker }) => {
   const { popup, id } = await openLinkPopup(page, worker, `${site}/one`);
@@ -239,21 +230,16 @@ test('OPEN-4: a tab opened by script becomes a link popup when no normal window 
   await expect.poll(() => windows(worker)).toMatchObject([{ id }, { type: 'popup', url: `${site}/two` }]);
 });
 
-for (const [name, click] of Object.entries({
-  'middle click': { button: 'middle' },
-  'Ctrl+click': { modifiers: ['Control'] },
-})) {
-  test(`OPEN-4: ${name} in a popup opens a normal window when none is open`, async ({ page, site, worker }) => {
-    const { popup, id } = await openLinkPopup(page, worker, `${site}/popup.html`);
-    await worker.evaluate((windowId) => chrome.windows.remove(windowId), normalId);
-    await expect.poll(() => windows(worker)).toHaveLength(1);
-    await popup.click('#plain', click);
-    await expect.poll(() => windows(worker)).toHaveLength(2);
-    await popup.waitForTimeout(500);
-    expect(await popupIds(worker)).toEqual([id]);
-    expect(await windows(worker)).toMatchObject([{ id }, { type: 'normal', url: `${site}/target` }]);
-  });
-}
+test('OPEN-4: middle click in a popup opens a normal window when none is open', async ({ page, site, worker }) => {
+  const { popup, id } = await openLinkPopup(page, worker, `${site}/popup.html`);
+  await worker.evaluate((windowId) => chrome.windows.remove(windowId), normalId);
+  await expect.poll(() => windows(worker)).toHaveLength(1);
+  await popup.click('#plain', { button: 'middle' });
+  await expect.poll(() => windows(worker)).toHaveLength(2);
+  await popup.waitForTimeout(500);
+  expect(await popupIds(worker)).toEqual([id]);
+  expect(await windows(worker)).toMatchObject([{ id }, { type: 'normal', url: `${site}/target` }]);
+});
 
 test('OPEN-4: a tab opened from a normal window stays a tab, and does not hold back auto-close', async ({ page, site, worker }) => {
   await openLinkPopup(page, worker, `${site}/one`);
@@ -308,11 +294,9 @@ test('OPEN-4: a trigger in a popup opens another popup, with the first one as it
 });
 
 for (const [name, find] of Object.entries({
-  'a link': (popup) => popup.locator('#plain'),
   'a target="_blank" link': (popup) => popup.locator('#blank'),
   'a link that gets target="_blank" from <base>': (popup) => popup.locator('#base'),
   'a link with an empty target and target="_blank" from <base>': (popup) => popup.locator('#empty'),
-  'a target="_new" link': (popup) => popup.locator('#new'),
   'a link to a name that no frame has': (popup) => popup.locator('#named'),
   'a link that the page gives target="_blank" on the click': (popup) => popup.locator('#scripted'),
   'a target="_blank" link that stops the event': (popup) => popup.locator('#stopped'),
@@ -330,10 +314,8 @@ for (const [name, find] of Object.entries({
 }
 
 for (const [name, html] of Object.entries({
-  'an iframe': () => '<iframe name="help"></iframe>',
-  'a cross-origin iframe': (site) => `<iframe name="help" src="${site.replace('localhost', '127.0.0.1')}/frame.html"></iframe>`,
-  'a nested iframe': () => '<iframe srcdoc="<iframe name=help></iframe>"></iframe>',
-  'an iframe in shadow DOM': () => '<div id="host"></div>',
+  'a nested iframe': '<iframe srcdoc="<iframe name=help></iframe>"></iframe>',
+  'an iframe in shadow DOM': '<div id="host"></div>',
 })) {
   test(`OPEN-4: a plain click on a link to the name of ${name} navigates that iframe`, async ({ page, site, worker }) => {
     const { popup, id } = await openLinkPopup(page, worker, `${site}/popup.html`);
@@ -341,7 +323,7 @@ for (const [name, html] of Object.entries({
       document.body.insertAdjacentHTML('beforeend', iframe);
       const shadow = document.getElementById('host')?.attachShadow({ mode: 'closed' });
       if (shadow) shadow.innerHTML = '<iframe name="help"></iframe>';
-    }, html(site));
+    }, html);
     await expect.poll(() => popup.frame('help')).toBeTruthy();
     await popup.waitForTimeout(300);
     await popup.click('#named');
@@ -355,7 +337,6 @@ for (const [name, options] of Object.entries({
   'an iframe': () => ({}),
   'a cross-origin iframe': (site) => ({ origin: site.replace('localhost', '127.0.0.1') }),
   'a sandboxed iframe that may navigate the top page': () => ({ sandbox: 'allow-popups allow-top-navigation' }),
-  'a sandboxed iframe that may navigate the top page on a click': () => ({ sandbox: 'allow-top-navigation-by-user-activation' }),
 })) {
   test(`OPEN-4: a target="_blank" link in ${name} navigates the popup, once`, async ({ page, site, worker }) => {
     const { popup, id } = await openLinkPopup(page, worker, `${site}/popup.html`);

@@ -1,4 +1,4 @@
-const { test, expect, windows, popups, popupIds, focusWindow, clickMenu, ready, openLinkPopup } = require('./fixtures.js');
+const { test, expect, windows, popups, popupIds, focusWindow, clickMenu, ready, openLinkPopup, closeWithEsc } = require('./fixtures.js');
 
 let normalId;
 
@@ -25,7 +25,7 @@ test('ACT-2, CLOSE-1, CLOSE-2: a pinned popup survives auto-close and still clos
   await expect.poll(() => popupIds(worker)).toEqual([id]);
   await page.waitForTimeout(300);
   expect(await popups(worker)).toMatchObject([{ id }]);
-  await popup.keyboard.down('Escape');
+  await closeWithEsc(popup);
   await expect.poll(() => popups(worker)).toEqual([]);
 });
 
@@ -181,11 +181,9 @@ test('ACT-2: the mark stays when the popup navigates to a PDF, reloads it or com
 test('ACT-2: a PDF keeps its name when it is pinned, and has its own title back after', async ({ page, site, worker }) => {
   const { id } = await openLinkPopup(page, worker, `${site}/titled.pdf`);
   await expectTitle(worker, id, 'My paper');
-  for (let round = 0; round < 2; round++) {
+  for (const title of ['📌 My paper', 'My paper', '📌 My paper']) {
     await clickMenu(worker, 'pin', id);
-    await expectTitle(worker, id, '📌 My paper');
-    await clickMenu(worker, 'pin', id);
-    await expectTitle(worker, id, 'My paper');
+    await expectTitle(worker, id, title);
   }
 });
 
@@ -211,4 +209,17 @@ test('ACT-2, ACT-1: a promoted popup has its own title back and a new popup of t
   await expect.poll(() => popupIds(worker)).toHaveLength(1);
   await popup.waitForTimeout(300);
   expect(await popup.title()).toBe('/one');
+});
+
+test('KEY-1, ACT-2: a hotkey other than search works with more text selected than a message can carry', async ({ page, site, worker }) => {
+  const { popup, id } = await openLinkPopup(page, worker, `${site}/one`);
+  // To select 64 MiB takes seconds of layout, so the content scripts are told that this much is selected.
+  const session = await popup.context().newCDPSession(popup);
+  const worlds = [];
+  session.on('Runtime.executionContextCreated', ({ context }) => { if (context.name === 'Poplet') worlds.push(context.id); });
+  await session.send('Runtime.enable');
+  expect(worlds).toHaveLength(1);
+  await session.send('Runtime.evaluate', { contextId: worlds[0], expression: "Selection.prototype.toString = () => 'x'.repeat(65 * 2 ** 20)" });
+  await popup.keyboard.press('Alt+K');
+  await expectTitle(worker, id, '📌 /one');
 });

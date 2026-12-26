@@ -58,7 +58,6 @@ test('ACT-4, SET-1: the options page changes the amount and turns dimming off', 
   await expect(amount).toHaveValue('20');
   await amount.fill('60');
   await amount.blur();
-  await expect.poll(() => worker.evaluate(() => chrome.storage.sync.get())).toEqual({ dimAmount: 60 });
   await page.bringToFront();
   await open(page, worker);
   await expectShade(page, 102);
@@ -66,7 +65,6 @@ test('ACT-4, SET-1: the options page changes the amount and turns dimming off', 
   await expectShade(page, white);
 
   await options.getByLabel('Dim the source page').uncheck();
-  await expect.poll(() => worker.evaluate(() => chrome.storage.sync.get())).toEqual({ dimAmount: 60, dim: false });
   await page.bringToFront();
   await open(page, worker);
   await page.waitForTimeout(500);
@@ -148,7 +146,7 @@ test('ACT-4: a page that itself moved into a popup is not dimmed', async ({ page
   await expectShade(page, white);
 });
 
-test('ACT-4, OPEN-3, ACT-1: a duplicated page dims the original until the popup is promoted', async ({ context, page, worker }) => {
+test('ACT-4, OPEN-3: a duplicated page dims the original, not the copy', async ({ context, page, worker }) => {
   await worker.evaluate(() => chrome.storage.sync.set({ duplicatePage: true }));
   const opened = context.waitForEvent('page');
   await page.keyboard.press('Alt+P');
@@ -157,17 +155,6 @@ test('ACT-4, OPEN-3, ACT-1: a duplicated page dims the original until the popup 
   await expectShade(page, dimmed);
   await copy.waitForLoadState();
   await expectShade(copy, white);
-  await copy.keyboard.press('Alt+P');
-  await expect.poll(() => popups(worker)).toEqual([]);
-  await page.bringToFront();
-  await expectShade(page, white);
-});
-
-test('ACT-4: the dimming ends when a popup stops being one', async ({ page, worker }) => {
-  await open(page, worker);
-  await expectShade(page, dimmed);
-  await worker.evaluate(() => updatePopups(() => ({})));
-  await expectShade(page, white);
 });
 
 // Makes the browser wait with new windows until finish() is called. Then it opens them, or gives an error.

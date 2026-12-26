@@ -89,7 +89,7 @@ const test = base.extend({
 
   page: async ({ context }, use) => {
     const page = context.pages()[0];
-    for (const name of ['goto', 'reload']) {
+    for (const name of ['goto', 'reload', 'bringToFront']) {
       const load = page[name].bind(page);
       page[name] = async (...args) => {
         const response = await load(...args);
@@ -255,6 +255,11 @@ async function openLinkPopup(page, worker, url) {
   return { popup, id };
 }
 
+// Closes a popup with Esc. Its page can be gone before the key has answered; the test checks that the popup is.
+async function closeWithEsc(popup) {
+  await popup.keyboard.down('Escape').catch(() => {});
+}
+
 // The id of the popup that came on record. It is not counted, because one that has just closed can still be in `before`.
 async function newPopupId(worker, before) {
   let id;
@@ -309,8 +314,8 @@ function popupIds(worker) {
   return worker.evaluate(async () => Object.keys((await chrome.storage.session.get({ popups: {} })).popups).map(Number));
 }
 
-// Waits until the content scripts of a loaded page have read the settings. Before that they leave every
-// key and click to the page, and only a test is fast enough to make one.
+// Waits until the content scripts of a loaded page have read the settings, and the last change of them. Before that
+// they leave every key and click to the page or follow the old ones, and only a test is fast enough to make one.
 // In a popup of Poplet they are also told where they are, a moment after the popup is on record.
 async function ready(page, { inPopup = false } = {}) {
   const session = await page.context().newCDPSession(page);
@@ -319,13 +324,14 @@ async function ready(page, { inPopup = false } = {}) {
   session.on('Runtime.executionContextDestroyed', ({ executionContextId }) => worlds.delete(executionContextId));
   session.on('Runtime.executionContextsCleared', () => worlds.clear());
   await session.send('Runtime.enable');
+  const isCurrent = 'chrome.storage.sync.get().then((stored) => JSON.stringify(settings) === JSON.stringify(readSettings(stored)))';
   await expect.poll(async () => {
     const answers = await Promise.all([...worlds].map((contextId) => session
-      .send('Runtime.evaluate', { contextId, expression: inPopup ? 'Boolean(settings && inPopup)' : 'Boolean(settings)' })
+      .send('Runtime.evaluate', { contextId, awaitPromise: true, expression: inPopup ? `inPopup && ${isCurrent}` : isCurrent })
       .catch(() => undefined))); // the PDF viewer replaces the document, and its world with it
     return answers.every((answer) => answer?.result.value);
   }).toBe(true);
   await session.detach();
 }
 
-module.exports = { headed, test, expect, windows, popups, workArea, focusWindow, clickMenu, ready, openLinkPopup, newPopupId, popupIds, addFrame, pointOn, linkPlaces, useEngines, searches, icon };
+module.exports = { headed, test, expect, windows, popups, workArea, focusWindow, clickMenu, ready, openLinkPopup, closeWithEsc, newPopupId, popupIds, addFrame, pointOn, linkPlaces, useEngines, searches, icon };

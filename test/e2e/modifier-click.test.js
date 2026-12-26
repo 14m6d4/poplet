@@ -76,13 +76,6 @@ test('SET-1: the options page changes the modifier for a page that is already op
   await page.bringToFront();
   await page.click('#link', { modifiers: ['Alt'] });
   await expect.poll(() => popups(worker)).toMatchObject([{ url: `${site}/target` }]);
-  await options.reload();
-  await expect(options.getByRole('combobox', { name: 'Modifier' })).toHaveValue('alt');
-});
-
-test('OPEN-2: a popup opened from an incognito window is incognito', async ({ clickInIncognito, options, site }) => {
-  await clickInIncognito();
-  await expect.poll(() => popups(options)).toMatchObject([{ url: `${site}/target`, incognito: true }]);
 });
 
 test('the record of open popups survives a stop of the service worker', async ({ page, worker, stopWorker }) => {

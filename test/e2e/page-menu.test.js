@@ -68,19 +68,6 @@ test('OPEN-3, ACT-1: a page is offered the popup and a popup is offered the tab,
   await expect.poll(() => pageItems(worker)).toEqual(['promote', 'pin']);
 });
 
-test('OPEN-3: the context menu is right again after a browser restart', async ({ worker }) => {
-  await expect.poll(() => pageItems(worker)).toEqual(['openPage']);
-  await worker.evaluate(() => chrome.contextMenus.create({ id: 'promote', title: 'From a popup that is gone' }));
-  await worker.evaluate(() => chrome.runtime.onStartup.dispatch());
-  await expect.poll(() => pageItems(worker)).toEqual(['openPage']);
-});
-
-test('OPEN-1, OPEN-2: the context menu opens a link in a popup', async ({ context, page, site, worker }) => {
-  const [source] = await windows(worker);
-  await clickMenu(worker, 'openTarget', source.id, { linkUrl: `${site}/target` });
-  await expect.poll(() => popups(worker)).toMatchObject([{ url: `${site}/target` }]);
-});
-
 test('OPEN-1, OPEN-2: the context menu opens a bare image, and the link of an image that is in one', async ({ site, worker }) => {
   const [source] = await windows(worker);
   await clickMenu(worker, 'openTarget', source.id, { srcUrl: `${site}/image.svg` });

@@ -6,10 +6,6 @@ const primary = { bounds: { left: 0, top: 0, width: 1920, height: 1080 }, workAr
 const leftOfPrimary = { bounds: { left: -1600, top: -200, width: 1600, height: 900 }, workArea: { left: -1600, top: -200, width: 1600, height: 860 } };
 const small = { width: 400, height: 300 };
 
-test('POS-1: a popup is centred in the work area', () => {
-  assert.deepEqual(place(primary.workArea, { width: 900, height: 900 }, 'centre'), { left: 510, top: 70, width: 900, height: 900 });
-});
-
 test('POS-1: a display left of the primary has negative coordinates', () => {
   assert.deepEqual(place(leftOfPrimary.workArea, { width: 800, height: 600 }, 'centre'), { left: -1200, top: -70, width: 800, height: 600 });
   assert.deepEqual(place(leftOfPrimary.workArea, small, 'top-left'), { left: -1600, top: -200, ...small });

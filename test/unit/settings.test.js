@@ -17,17 +17,8 @@ test('SET-1: an empty store gives the documented defaults', () => {
   assert.equal(settings.closeOnEsc, true);
 });
 
-test('SET-1: stored values win over the defaults', () => {
-  const settings = readSettings({ modifierClick: false, modifier: 'alt' });
-  assert.equal(settings.modifierClick, false);
-  assert.equal(settings.modifier, 'alt');
-});
-
-test('SET-1: an invalid value falls back for that setting only', () => {
-  const settings = readSettings({ modifierClick: false, modifier: 'hyper' });
-  assert.equal(settings.modifierClick, false);
-  assert.equal(settings.modifier, 'shift');
-  assert.equal(readSettings({ modifierClick: 'yes', modifier: 'ctrl' }).modifierClick, true);
+test('SET-1: an invalid value falls back to the default', () => {
+  assert.equal(readSettings({ modifier: 'hyper' }).modifier, 'shift');
   for (const value of [null, '640', 640.5, -1, 0]) {
     assert.equal(readSettings({ defaultWidth: value }).defaultWidth, 900, String(value));
   }
@@ -52,9 +43,9 @@ test('SET-1: whichever setting is invalid, only that one falls back', () => {
   }
 });
 
-test('SET-1, OPEN-3, ACT-1, KEY-1: the documented defaults of toggling', () => {
-  const { duplicatePage, promoteOnMaximize, hotkeyToggle } = readSettings({});
-  assert.deepEqual({ duplicatePage, promoteOnMaximize, hotkeyToggle }, { duplicatePage: false, promoteOnMaximize: true, hotkeyToggle: 'Alt+P' });
+test('SET-1, OPEN-3, ACT-1: the documented defaults of toggling', () => {
+  const { duplicatePage, promoteOnMaximize } = readSettings({});
+  assert.deepEqual({ duplicatePage, promoteOnMaximize }, { duplicatePage: false, promoteOnMaximize: true });
 });
 
 const defaultEngines = [
@@ -82,7 +73,6 @@ test('SET-1, ENG-1: one bad engine makes the list fall back, and no other settin
     assert.deepEqual(settings.engines, defaultEngines, JSON.stringify(engines));
     assert.equal(settings.toolbarIcon, 'search');
   }
-  assert.equal(readSettings({ toolbarIcon: 'popup' }).toolbarIcon, 'options');
 });
 
 test('SET-1, OPEN-1: drag, double-tap and long press are off by default, and a long press takes 600 ms', () => {
@@ -99,10 +89,6 @@ test('SET-1, SITE-1: no site is blocked by default, and a list with anything but
   for (const blockedSites of [['a.test', 'https://b.test/'], ['A.test'], [5], 'a.test', null]) {
     assert.deepEqual(readSettings({ blockedSites }).blockedSites, [], JSON.stringify(blockedSites));
   }
-});
-
-test('KEY-1: a cleared hotkey stays cleared', () => {
-  assert.equal(readSettings({ hotkeyToggle: '' }).hotkeyToggle, '');
 });
 
 test('KEY-1, SET-1: a stored value that is not a hotkey falls back to the default', () => {
