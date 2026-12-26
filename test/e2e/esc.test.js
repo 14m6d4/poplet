@@ -1,4 +1,4 @@
-const { test, expect, windows, popups, popupIds, openLinkPopup, closeWithEsc, addFrame } = require('./fixtures.js');
+const { test, expect, windows, popups, popupIds, openLinkPopup, closeWithEsc, addFrame, ready } = require('./fixtures.js');
 
 test.beforeEach(async ({ page, site }) => {
   await page.goto(`${site}/source`);
@@ -27,6 +27,65 @@ test('CLOSE-2: Esc closes a popup after the service worker was stopped', async (
   await stopWorker();
   await closeWithEsc(popup);
   await expect.poll(() => popups(options)).toEqual([]);
+});
+
+// Counts the empty messages that keep the service worker running. The answer comes when the last one had the time to arrive.
+async function countWakes(page, worker) {
+  await worker.evaluate(() => {
+    globalThis.wakes = 0;
+    chrome.runtime.onMessage.addListener(({ type }) => { if (type === 'wake') wakes++; });
+  });
+  return async () => {
+    await page.waitForTimeout(300);
+    return worker.evaluate(() => wakes);
+  };
+}
+
+for (const [name, use] of Object.entries({
+  'moving the pointer': (popup) => popup.mouse.move(50, 60),
+  'the wheel': (popup) => popup.mouse.wheel(0, 100),
+  'a key': (popup) => popup.keyboard.press('ArrowDown'),
+  'moving the pointer in an iframe': async (popup, frame) => frame.locator('#link').hover(),
+})) {
+  test(`CLOSE-2: ${name} in a popup starts a stopped service worker, before Esc needs it`, async ({ page, site, worker, stopWorker }) => {
+    const { popup, id } = await openLinkPopup(page, worker, `${site}/popup.html`);
+    const frame = name.endsWith('iframe') && await addFrame(popup, { origin: site.replace('localhost', '127.0.0.1') });
+    await stopWorker();
+    await use(popup, frame);
+    // On a stopped worker this would wait forever.
+    expect(await popups(worker)).toMatchObject([{ id }]);
+    await closeWithEsc(popup);
+    await expect.poll(() => popups(worker)).toEqual([]);
+  });
+}
+
+test('CLOSE-2: a popup that is in use wakes the service worker only now and then, and one that scrolls by itself never', async ({ page, site, worker }) => {
+  const { popup } = await openLinkPopup(page, worker, `${site}/one`);
+  const wakes = await countWakes(page, worker);
+  await popup.evaluate(() => {
+    document.body.style.height = '9000px';
+    for (let step = 1; step <= 10; step++) setTimeout(() => scrollTo(0, step * 50), step * 20);
+  });
+  await expect.poll(() => popup.evaluate(() => scrollY)).toBe(500);
+  expect(await wakes()).toBe(0);
+  for (let step = 0; step < 20; step++) await popup.mouse.move(50 + step, 60);
+  await popup.mouse.wheel(0, 100);
+  await popup.keyboard.press('a');
+  expect(await wakes()).toBe(1);
+});
+
+test('CLOSE-2, CLOSE-4: a page in a tab or in a foreign popup wakes nothing', async ({ context, page, worker }) => {
+  const opened = context.waitForEvent('page');
+  await page.evaluate(() => { window.open('/sign-in', '', 'width=400,height=300'); });
+  const foreign = await opened;
+  await foreign.waitForURL(/sign-in$/);
+  await ready(foreign);
+  const wakes = await countWakes(page, worker);
+  for (const other of [foreign, page]) {
+    await other.mouse.move(50, 60);
+    await other.keyboard.press('a');
+  }
+  expect(await wakes()).toBe(0);
 });
 
 test('CLOSE-2, CLOSE-3, ACT-1: Esc does not close the tab a page popup is promoted to', async ({ context, page, worker }) => {
