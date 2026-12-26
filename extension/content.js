@@ -33,6 +33,26 @@ window.addEventListener('click', (event) => {
   chrome.runtime.sendMessage({ type: 'open', url, pointer });
 }, true);
 
+// The browser stops the service worker after 30 idle seconds, and a start takes longer than all the rest of opening a
+// popup. So the first key or press of what can become a trigger or hotkey starts it. The worker does nothing for it.
+function wakeWorker() {
+  // Rejects when an update of the extension comes in between.
+  chrome.runtime.sendMessage({ type: 'wake' }).catch(() => {});
+}
+
+window.addEventListener('keydown', (event) => {
+  if (!settings || event.repeat || !event.isTrusted || !chrome.runtime?.id) return;
+  // Typing a capital letter is not the start of a trigger.
+  if (event.composedPath()[0].matches?.(':read-write')) return;
+  const isModifier = event.key === MODIFIER_KEYS[settings.modifier] && isModifierHeld(event);
+  if ((isModifier && (mayTrigger('modifierClick', event) || mayTrigger('doubleTap', event))) || startsHotkey(settings, event.key)) wakeWorker();
+}, true);
+
+// The key can have gone to a text field, or to another window.
+window.addEventListener('pointerdown', (event) => {
+  if (mayTrigger('modifierClick', event) && isModifierHeld(event) && targetUrl(pathOf(event))) wakeWorker();
+}, true);
+
 function hasNoModifier(event) {
   return !(event.shiftKey || event.ctrlKey || event.altKey || event.metaKey);
 }

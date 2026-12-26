@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { hotkeyOf, actionOf } = require('../../extension/lib/hotkey.js');
+const { hotkeyOf, actionOf, startsHotkey } = require('../../extension/lib/hotkey.js');
 const { readSettings } = require('../../extension/lib/settings.js');
 
 function press(key, code, { ctrl = false, alt = false, shift = false, meta = false, altGraph = false } = {}) {
@@ -56,4 +56,12 @@ test('KEY-1: a pressed hotkey gives the action it is assigned to', () => {
   assert.equal(actionOf(settings, 'Alt+O'), undefined);
   assert.equal(actionOf(settings, 'F9'), undefined);
   assert.equal(actionOf(settings, undefined), undefined);
+});
+
+test('KEY-1: a key starts a hotkey when it is a modifier of one', () => {
+  const settings = { modifier: 'ctrl', hotkeyToggle: 'Alt+Shift+P', hotkeySearch: 'F8', hotkeyPin: '' };
+  assert.equal(startsHotkey(settings, 'Alt'), true);
+  assert.equal(startsHotkey({ ...settings, hotkeyPin: 'Ctrl+Meta+K' }, 'Meta'), true);
+  // Every capital letter begins with Shift, and AltGr is never in a hotkey.
+  for (const key of ['Control', 'Meta', 'Shift', 'P', 'F8', 'AltGraph', undefined]) assert.equal(startsHotkey(settings, key), false, key);
 });

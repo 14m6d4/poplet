@@ -16,4 +16,10 @@ function actionOf(settings, hotkey) {
   return Object.keys(settings).find((name) => name.startsWith('hotkey') && settings[name] === hotkey);
 }
 
-if (typeof module === 'object') module.exports = { hotkeyOf, actionOf };
+// Whether this key is a modifier of one of the hotkeys, so that its press can be the start of one.
+function startsHotkey(settings, key) {
+  const modifier = { Control: 'Ctrl', Alt: 'Alt', Meta: 'Meta' }[key];
+  return Boolean(modifier) && Object.keys(settings).some((name) => name.startsWith('hotkey') && settings[name].split('+').includes(modifier));
+}
+
+if (typeof module === 'object') module.exports = { hotkeyOf, actionOf, startsHotkey };
