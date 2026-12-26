@@ -151,8 +151,12 @@ async function getPopups() {
   return (await chrome.storage.session.get({ popups: {} })).popups;
 }
 
-chrome.windows.onBoundsChanged.addListener(async ({ id }) => {
-  if ((await settledWindow(id))?.state !== 'maximized' || !(await loadSettings()).promoteOnMaximize) return;
+chrome.windows.onBoundsChanged.addListener(async ({ id, state }) => {
+  // On Windows the event has the new state, so a popup goes at once. Elsewhere it may not: on Linux a restore can say
+  // "maximized". A popup that is not on record yet waits too.
+  const atOnce = state === 'maximized' && (await chrome.runtime.getPlatformInfo()).os === 'win' && id in await getPopups();
+  if (!atOnce && (await settledWindow(id))?.state !== 'maximized') return;
+  if (!(await loadSettings()).promoteOnMaximize) return;
   const [tab] = await chrome.tabs.query({ windowId: id });
   if (tab) promote(tab);
 });
