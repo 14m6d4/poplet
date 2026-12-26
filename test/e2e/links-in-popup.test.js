@@ -281,6 +281,30 @@ test('OPEN-4, CLOSE-1, ACT-4: going back closes the popups and ends the dimming 
   await expect(cover).toHaveCount(0);
 });
 
+test('OPEN-4, CLOSE-1, ACT-4: going back closes the popups and ends the dimming while a page opened by script is busy', async ({ page, site, worker }) => {
+  const cover = page.locator('html > [popover]');
+  const { popup } = await openLinkPopup(page, worker, `${site}/one`);
+  await expect(cover).toHaveCount(1);
+  await focusNormalWithNextTab(worker);
+  // The new page shares the main thread of its opener, which waits here for an answer that never comes.
+  await popup.evaluate(() => {
+    setTimeout(() => {
+      window.open('');
+      const request = new XMLHttpRequest();
+      request.open('GET', '/endless-page', false);
+      request.send();
+    });
+  });
+  await expect.poll(() => popupIds(worker)).toHaveLength(2);
+  await page.waitForTimeout(300);
+  expect(await popups(worker)).toHaveLength(2);
+  await expect(cover).toHaveCount(1);
+
+  await focusWindow(worker, normalId);
+  await expect.poll(() => popups(worker)).toEqual([]);
+  await expect(cover).toHaveCount(0);
+});
+
 test('OPEN-4, CLOSE-4: a foreign popup, and what it opens, is left alone', async ({ context, page, site, worker }) => {
   await worker.evaluate(() => chrome.storage.sync.set({ autoClose: false })); // the tab gives the normal window the focus
   const { popup } = await openLinkPopup(page, worker, `${site}/one`);

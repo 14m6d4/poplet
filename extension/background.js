@@ -47,8 +47,9 @@ chrome.tabs.onUpdated.addListener((tabId, { url, title }, tab) => {
 async function tellIfInPopup(tabId, frames = {}) {
   const { windowId, title } = await chrome.tabs.get(tabId);
   const popup = (await getPopups())[windowId];
-  // Without a page that listens, there is nobody to tell: a page that is still loading asks by itself.
-  await chrome.tabs.sendMessage(tabId, { type: 'inPopup', inPopup: Boolean(popup), pinned: popup?.pinned, title }, frames).catch(() => {});
+  // Without a page that listens, there is nobody to tell: a page that is still loading asks by itself. Not awaited: a page
+  // that is busy or shows a dialog answers only after that, and openPopup can hold up inOrder().
+  chrome.tabs.sendMessage(tabId, { type: 'inPopup', inPopup: Boolean(popup), pinned: popup?.pinned, title }, frames).catch(() => {});
 }
 
 // Tells the page of a pinned popup the title its window got, which a PDF cannot see.
