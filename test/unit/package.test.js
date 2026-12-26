@@ -20,6 +20,14 @@ test('SET-2: no source file can make a network request', () => {
   }
 });
 
+// Chrome sends a change to every frame that listens for it. storage.onChanged also fires for the saved popup sizes in
+// storage.local, which change at each resize: listen to the one area that is needed.
+test('POS-2: no source file listens for changes of every storage area', () => {
+  for (const name of sources) {
+    assert.doesNotMatch(fs.readFileSync(path.join(root, name), 'utf8'), /storage\.onChanged\.addListener/, name);
+  }
+});
+
 // A new Chromium profile without newProfile() counts as a failed sign-in, and ten of them lock the Windows account.
 test('only fixtures.js starts a browser, and with newProfile()', () => {
   const tests = path.join(__dirname, '../e2e');

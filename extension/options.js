@@ -228,9 +228,7 @@ siteInput.addEventListener('keydown', (event) => {
 
 form.addEventListener('submit', (event) => event.preventDefault());
 
-chrome.storage.onChanged.addListener((changes, area) => {
-  // Only what changed, or a number that is being typed in another field would be lost.
-  if (area === 'sync') showSettings(Object.keys(changes));
-});
+// Only what changed, or a number that is being typed in another field would be lost.
+chrome.storage.sync.onChanged.addListener((changes) => showSettings(Object.keys(changes)));
 
 showSettings(Object.keys(SETTINGS));
