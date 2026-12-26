@@ -42,7 +42,7 @@ function newProfile() {
 
 const test = base.extend({
   // Serves test/e2e/pages; any other path answers with a page titled after it. The title of /slow-title comes late, and
-  // so does all of /slow-page and /slow-file. The files are downloads.
+  // so does all of /slow-page and /slow-file. /endless-page never comes. The files are downloads.
   site: [async ({}, use) => {
     const server = http.createServer((request, response) => {
       const { pathname } = new URL(request.url, 'http://localhost');
@@ -54,6 +54,7 @@ const test = base.extend({
         return setTimeout(() => response.end('<title>Slow</title><h1>Slow</h1>'), 500);
       }
       if (pathname.endsWith('file')) response.setHeader('content-disposition', 'attachment; filename="file.txt"');
+      if (pathname === '/endless-page') return;
       if (pathname === '/slow-page' || pathname === '/slow-file') return setTimeout(() => response.end(`<title>${pathname}</title>`), 700);
       response.end(exists ? fs.readFileSync(file) : `<!doctype html><title>${pathname}</title><h1>${pathname}</h1>`);
     });
