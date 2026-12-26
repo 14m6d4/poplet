@@ -1,4 +1,4 @@
-const { test, expect, popups, focusWindow, windows } = require('./fixtures.js');
+const { test, expect, popups, popupIds, newPopupId, openLinkPopup, focusWindow, windows } = require('./fixtures.js');
 
 test.beforeEach(async ({ page, site, worker }) => {
   await page.goto(`${site}/links.html`);
@@ -156,3 +156,174 @@ test('ACT-4, OPEN-3: a duplicated page dims the original, not the copy', async (
   await copy.waitForLoadState();
   await expectShade(copy, white);
 });
+
+// Makes the browser wait with new windows until finish() is called. Then it opens them, or gives an error.
+async function holdWindows(worker) {
+  await worker.evaluate(() => {
+    const create = chrome.windows.create.bind(chrome.windows);
+    globalThis.errors = [];
+    self.addEventListener('unhandledrejection', ({ reason }) => errors.push(reason.message));
+    // The amounts of dimming that pages are told from now on.
+    globalThis.told = [];
+    const send = chrome.tabs.sendMessage.bind(chrome.tabs);
+    chrome.tabs.sendMessage = (id, message, ...rest) => {
+      if (message.type === 'dim') told.push(message.amount);
+      return send(id, message, ...rest);
+    };
+    globalThis.asked = 0;
+    const answer = new Promise((resolve) => { globalThis.finish = resolve; });
+    chrome.windows.create = async (options) => {
+      asked++;
+      if (await answer === 'fail') throw new Error('no window');
+      return create(options);
+    };
+  });
+  return {
+    asked: () => expect.poll(() => worker.evaluate(() => asked)).toBe(1),
+    finish: (how) => worker.evaluate((value) => finish(value), how),
+  };
+}
+
+test('ACT-4: the page is dimmed at the click, and no longer when no popup opens', async ({ page, worker }) => {
+  const { asked, finish } = await holdWindows(worker);
+  await page.locator('#link').click(shift);
+  await asked();
+  await expectShade(page, dimmed);
+  await finish('fail');
+  await expect.poll(() => worker.evaluate(() => errors)).toEqual(['no window']);
+  expect(await worker.evaluate(() => told)).toEqual([0]);
+  await expectShade(page, white);
+});
+
+test('ACT-4: a popup that does not open leaves the dimming of another one', async ({ page, worker }) => {
+  await open(page, worker);
+  await expectShade(page, dimmed);
+  const { asked, finish } = await holdWindows(worker);
+  await page.locator('#link').click(shift);
+  await asked();
+  await finish('fail');
+  await expect.poll(() => worker.evaluate(() => errors)).toEqual(['no window']);
+  expect(await worker.evaluate(() => told)).toEqual([20]);
+  await expectShade(page, dimmed);
+  await close(worker);
+  await expectShade(page, white);
+});
+
+test('ACT-4, ACT-3: a popup that closes before it is on record leaves no dimming, and can be reopened', async ({ page, worker }) => {
+  await worker.evaluate(() => {
+    const create = chrome.windows.create.bind(chrome.windows);
+    chrome.windows.create = async (options) => {
+      chrome.windows.create = create;
+      const popup = await create(options);
+      const removed = new Promise((resolve) => { chrome.windows.onRemoved.addListener(resolve); });
+      await chrome.windows.remove(popup.id);
+      await removed;
+      return popup;
+    };
+  });
+  await page.locator('#link').click(shift);
+  const closed = () => worker.evaluate(async () => (await chrome.storage.session.get({ closedPopups: [] })).closedPopups.length);
+  await expect.poll(closed).toBe(1);
+  expect(await popupIds(worker)).toEqual([]);
+  await expectShade(page, white);
+});
+
+test('ACT-4: the page does not stay dark when the extension is reloaded before the popup opens', async ({ page, worker }) => {
+  const { asked } = await holdWindows(worker);
+  await page.locator('#link').click(shift);
+  await asked();
+  await expectShade(page, dimmed);
+  await worker.evaluate(() => { setTimeout(() => chrome.runtime.reload()); });
+  await expectShade(page, white);
+});
+
+test('ACT-4: the page does not stay dark when the service worker is stopped before the popup opens', async ({ page, worker, stopWorker }) => {
+  const { asked } = await holdWindows(worker);
+  await page.locator('#link').click(shift);
+  await asked();
+  await expectShade(page, dimmed);
+  await stopWorker();
+  await expectShade(page, white);
+});
+
+test('ACT-4: a second click keeps the dimming of the first popup when the service worker is stopped', async ({ page, worker, options, stopWorker }) => {
+  await page.bringToFront();
+  await open(page, worker);
+  await expectShade(page, dimmed);
+  const { asked } = await holdWindows(worker);
+  await page.locator('#link').click(shift);
+  await asked();
+  await stopWorker();
+  await page.waitForTimeout(500);
+  await expectShade(page, dimmed);
+  await close(options);
+  await expectShade(page, white);
+});
+
+test('ACT-4: the page stays dimmed while a popup needs long to open', async ({ page, worker }) => {
+  const { asked, finish } = await holdWindows(worker);
+  await page.locator('#link').click(shift);
+  await asked();
+  await page.waitForTimeout(6000);
+  expect(await worker.evaluate(() => told)).toEqual([]);
+  await expectShade(page, dimmed);
+  await finish('open');
+  await expect.poll(() => worker.evaluate(() => told)).toEqual([20]);
+  await expectShade(page, dimmed);
+  await close(worker);
+  await expectShade(page, white);
+});
+
+test('ACT-4: a popup that is the source page is dimmed at the click, until the popup it opened closes', async ({ page, site, worker }) => {
+  const { popup, id } = await openLinkPopup(page, worker, `${site}/popup.html`);
+  const { asked, finish } = await holdWindows(worker);
+  await popup.locator('#plain').click(shift);
+  await asked();
+  await expectShade(popup, dimmed);
+  await finish('open');
+  const next = await newPopupId(worker, [id]);
+  await expectShade(popup, dimmed);
+  await worker.evaluate((windowId) => chrome.windows.remove(windowId), next);
+  await expectShade(popup, white);
+});
+
+test('ACT-4: a page in an incognito window is dimmed until its popup closes', async ({ incognitoPopup, options }) => {
+  // Playwright does not attach to incognito windows, but the extension can take a picture.
+  const shade = () => options.evaluate(async () => {
+    const { id } = (await chrome.windows.getAll()).find((window) => window.incognito && window.type === 'normal');
+    const image = await createImageBitmap(await (await fetch(await chrome.tabs.captureVisibleTab(id, { format: 'png' }))).blob());
+    const canvas = new OffscreenCanvas(image.width, image.height).getContext('2d');
+    canvas.drawImage(image, 0, 0);
+    return canvas.getImageData(1, 1, 1, 1).data[0];
+  });
+  await expect.poll(shade).toBe(dimmed);
+  await options.evaluate((id) => chrome.windows.remove(id), incognitoPopup.id);
+  await expect.poll(shade).toBe(white);
+});
+
+test('ACT-4: a page that is left while the popup opens is not dark after going back', async ({ page, site, worker }) => {
+  const { asked, finish } = await holdWindows(worker);
+  await page.locator('#link').click(shift);
+  await asked();
+  await expectShade(page, dimmed);
+  await page.goto(`${site}/frame.html`);
+  await expectShade(page, white);
+  await finish('fail');
+  await page.evaluate(() => { setTimeout(() => history.back()); });
+  await expect.poll(() => page.title()).toBe('Links');
+  await expectShade(page, white);
+});
+
+for (const setting of [{ dim: false }, { dimAmount: 0 }]) {
+  test(`ACT-4, SET-1: with ${JSON.stringify(setting)} the click does not dim the page`, async ({ page, worker }) => {
+    await worker.evaluate((value) => chrome.storage.sync.set(value), setting);
+    await page.reload();
+    const { asked, finish } = await holdWindows(worker);
+    await page.locator('#link').click(shift);
+    await asked();
+    await expectShade(page, white);
+    await finish('open');
+    await expect.poll(() => popups(worker)).toHaveLength(1);
+    await expectShade(page, white);
+  });
+}

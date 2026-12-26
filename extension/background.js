@@ -3,7 +3,7 @@ importScripts('lib/url.js', 'lib/site.js', 'lib/settings.js', 'lib/state.js', 'l
 // The browser stops this worker when it is idle: register every listener here at the top level,
 // and keep state in chrome.storage, never in a global.
 chrome.runtime.onMessage.addListener((message, sender) => {
-  if (message.type === 'open' && isWebUrl(message.url)) openPopup({ url: message.url }, 'link', sender.tab, message.pointer);
+  if (message.type === 'open' && isWebUrl(message.url)) openFromPage(message, sender.tab);
   if (message.type === 'search') search(message.text, sender.tab, 0, message.pointer);
   // Frames of a tab have no other way to talk to each other.
   if (['dragged', 'doubleTap'].includes(message.type)) chrome.tabs.sendMessage(sender.tab.id, message).catch(() => {});
@@ -442,7 +442,11 @@ async function openPopup(content, kind, sourceTab, pointer, { bounds, pinned } =
     },
   }));
   // The page can have gone on to another address before the popup was on record.
-  await rememberUrl(await chrome.tabs.get(popup.tabs[0].id));
+  await rememberUrl(await chrome.tabs.get(popup.tabs[0].id).catch(async (error) => {
+    // Closed before it was on record, so the event of that found nothing to take off.
+    await rememberClosed(popup.id);
+    throw error;
+  }));
   await tellIfInPopup(popup.tabs[0].id);
   if (url) await showIfNoPage(popup.tabs[0].id);
 }
@@ -471,6 +475,19 @@ async function addressOf(tabId) {
     const { url, pendingUrl } = await chrome.tabs.get(tabId);
     if (url || pendingUrl) return url || pendingUrl;
     await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+}
+
+// Without a listener the browser breaks the connection at once. See dimAhead().
+chrome.runtime.onConnect.addListener(() => {});
+
+// The page has dimmed itself at the click. Without a popup nothing else would end that.
+async function openFromPage({ url, pointer }, tab) {
+  try {
+    await openPopup({ url }, 'link', tab, pointer);
+  } catch (error) {
+    await setDimming(tab.id, Object.values(await getPopups()).some((popup) => popup.dimmedTabId === tab.id));
+    throw error;
   }
 }
 

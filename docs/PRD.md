@@ -116,7 +116,7 @@ Auto-close as a whole is an option, default on. Focus events caused by opening a
 - The page where the hotkey is pressed becomes the source page. Reopened from an incognito window, the popup is incognito.
 - A popup that was maximized or minimized comes back with the position and size it had before that. Every reopened popup is inside the work area of a connected display.
 
-**ACT-4 Dim.** The source page darkens while its popup is open (option, default on, 20%). The dimming goes away when the popup closes or the source window gets focus, and never blocks clicks. If the source page has moved to another window, the focus of that window ends it too.
+**ACT-4 Dim.** The source page darkens from the click that opens its popup until the popup closes or the source window gets focus (option, default on, 20%). The dimming never blocks clicks. If the source page has moved to another window, the focus of that window ends it too.
 
 ### Hotkeys
 
