@@ -3,6 +3,8 @@
 let menuPointer;
 
 window.addEventListener('contextmenu', (event) => {
+  // Picking an item takes longer than a start of the worker. Blocked sites too: the menu works there (SITE-1).
+  if (settings?.contextMenu && event.isTrusted && chrome.runtime?.id) wakeWorker();
   menuPointer = event.button < 0 ? undefined : { x: event.screenX, y: event.screenY };
 }, true);
 
