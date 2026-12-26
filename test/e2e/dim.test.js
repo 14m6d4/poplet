@@ -287,6 +287,71 @@ test('ACT-4: a popup that is the source page is dimmed at the click, until the p
   await expectShade(popup, white);
 });
 
+// Lets the page of a window lose the focus and get it back with real events, which Playwright keeps from pages. The service
+// worker does not hear of it, as when it needs long to start.
+async function focusUnheard(page, worker) {
+  const session = await page.context().newCDPSession(page);
+  await session.send('Emulation.setFocusEmulationEnabled', { enabled: true });
+  await session.send('Emulation.setFocusEmulationEnabled', { enabled: false });
+  await worker.evaluate(() => { onFocus = () => {}; });
+  const [{ id }] = await windows(worker);
+  const update = async (change, hasFocus) => {
+    await worker.evaluate(([windowId, changed]) => chrome.windows.update(windowId, changed), [id, change]);
+    await expect.poll(() => page.evaluate(() => document.hasFocus())).toBe(hasFocus);
+  };
+  return {
+    leave: async () => {
+      // A window behind its popup does not lose the focus in headless Chromium.
+      await page.bringToFront();
+      await update({ state: 'minimized' }, false);
+    },
+    goBack: () => update({ state: 'normal', focused: true }, true),
+  };
+}
+
+// Works for a minimized window too, which has no picture.
+const isDark = (page) => page.evaluate(() => [...document.querySelectorAll('html > [popover]')].some((cover) => cover.checkVisibility()));
+
+test('ACT-4: the page is light while it has the focus, before the service worker has heard of it', async ({ page, worker }) => {
+  await open(page, worker);
+  await expectShade(page, dimmed);
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event('focus'));
+    document.getElementById('script').focus();
+  });
+  await expectShade(page, dimmed);
+  const { leave, goBack } = await focusUnheard(page, worker);
+  await leave();
+  expect(await isDark(page)).toBe(true);
+  await goBack();
+  await expectShade(page, white);
+  // The popup got the focus back, for example after it opened a tab here.
+  await leave();
+  expect(await isDark(page)).toBe(true);
+  await close(worker);
+  await expect.poll(() => isDark(page)).toBe(false);
+  await goBack();
+  await expectShade(page, white);
+});
+
+test('ACT-4: a click right after going back dims the page again, before the service worker has heard of either', async ({ page, worker }) => {
+  await open(page, worker);
+  await expectShade(page, dimmed);
+  const { leave, goBack } = await focusUnheard(page, worker);
+  await leave();
+  await goBack();
+  await expectShade(page, white);
+  const { asked, finish } = await holdWindows(worker);
+  await page.locator('#link').click(shift);
+  await asked();
+  await expectShade(page, dimmed);
+  await finish('open');
+  await expect.poll(() => popups(worker)).toHaveLength(2);
+  await close(worker, 1);
+  await close(worker);
+  await expectShade(page, white);
+});
+
 test('ACT-4: a page in an incognito window is dimmed until its popup closes', async ({ incognitoPopup, options }) => {
   // Playwright does not attach to incognito windows, but the extension can take a picture.
   const shade = () => options.evaluate(async () => {
