@@ -1,8 +1,7 @@
 const { test, expect, windows, popups, ready, pointOn, linkPlaces, useEngines, searches } = require('./fixtures.js');
 
-test.beforeEach(async ({ page, site, worker }, { title }) => {
+test.beforeEach(async ({ page, site, worker }) => {
   await useEngines(worker, site);
-  if (!title.includes('off by default')) await worker.evaluate(() => chrome.storage.sync.set({ drag: true }));
   await page.goto(`${site}/links.html`);
 });
 
@@ -222,7 +221,9 @@ async function whatThePageSees(page) {
 
 const untouched = ['dragstart false', 'dragover false', 'dragend false'];
 
-test('OPEN-1: dragging is off by default, and then the page is left alone', async ({ page, worker }) => {
+test('OPEN-1: with dragging off the page is left alone', async ({ page, worker }) => {
+  await worker.evaluate(() => chrome.storage.sync.set({ drag: false }));
+  await ready(page);
   expect(await whatThePageSees(page)).toEqual(untouched);
   await expectNoPopup(page, worker);
 });
@@ -245,14 +246,17 @@ test('OPEN-1: pressing an SVG link without a drag leaves its style as it was', a
   expect(await styles()).toBe(null);
 });
 
-test('OPEN-1, SET-1: the options page turns dragging on, and open tabs follow — off by default', async ({ page, options, worker }) => {
+test('OPEN-1, SET-1: the options page turns dragging off and on, and open tabs follow', async ({ page, options, worker }) => {
   const box = options.getByLabel('Drag a link');
-  await expect(box).not.toBeChecked();
-  await box.check();
-  await expect.poll(() => worker.evaluate(async () => (await chrome.storage.sync.get()).drag)).toBe(true);
-  await page.bringToFront();
-  await dragAndDrop(page, await link(page), 200);
-  await expect.poll(() => popups(worker)).toHaveLength(1);
+  await expect(box).toBeChecked();
+  for (const on of [false, true]) {
+    await box.setChecked(on);
+    await expect.poll(() => worker.evaluate(async () => (await chrome.storage.sync.get()).drag)).toBe(on);
+    await page.bringToFront();
+    await dragAndDrop(page, await link(page), 200);
+    if (on) await expect.poll(() => popups(worker)).toHaveLength(1);
+    else await expectNoPopup(page, worker);
+  }
 });
 
 test('OPEN-1, SET-1: the options page sets how long a drag has to be, and open tabs follow', async ({ page, options, worker }) => {

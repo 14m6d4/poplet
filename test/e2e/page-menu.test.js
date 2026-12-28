@@ -1,6 +1,7 @@
 const { test, expect, popups, windows, workArea, focusWindow, clickMenu, ready, openLinkPopup, popupIds, useEngines, searches, icon } = require('./fixtures.js');
 
-test.beforeEach(async ({ page, site, worker }) => {
+test.beforeEach(async ({ page, site, worker }, { title }) => {
+  if (title.includes('POS-1')) await worker.evaluate(() => chrome.storage.sync.set({ position: 'pointer', defaultWidth: 900 }));
   await page.goto(`${site}/form.html`);
 });
 
@@ -127,7 +128,7 @@ async function openMenu(page, worker, x, y) {
 
 const lastMenu = (worker) => worker.evaluate(async () => (await chrome.storage.session.get('lastMenu')).lastMenu);
 
-// Where a popup of the default size goes: right of the pointer and as high as there is room for it, or in the centre.
+// Where a popup of 900 x 900 goes: right of the pointer and as high as there is room for it, or in the centre.
 async function placeFor(worker, pointer) {
   const { left, top, width, height } = await workArea(worker);
   if (pointer) return { left: pointer.x + 10, top: Math.min(pointer.y, top + height - 900) };

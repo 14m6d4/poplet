@@ -6,11 +6,11 @@ Open links, images, searches and pages in a popup window, without leaving the pa
 
 **Open**
 
-- Shift+click a link or an image to open it in a popup next to the pointer. The page behind it dims.
+- Shift+click a link or an image, or drag it a little and drop it, to open it in a popup. The page behind it dims.
 - The context menu does the same, and searches the selected text with any engine of your list, such as Google or Google Translate.
 - Alt+S searches the selected text with the first engine.
 - Alt+P, or the context menu, turns the whole page into a popup, and back into a tab without losing what you typed. Maximizing a popup makes it a tab too.
-- Dragging, tapping Shift twice, and a long press open popups as well, once you turn them on.
+- Dragging selected text searches it. Tapping Shift twice and a long press open popups as well, once you turn them on.
 
 **Close**
 

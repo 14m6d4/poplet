@@ -10,7 +10,7 @@ Reading a link means leaving the page you are on, or piling up tabs. Existing po
 
 ## Solution
 
-Poplet opens a link, an image, a text search or the current page in a real browser popup window, placed next to the pointer, and closes it when you go back to what you were reading. Every trigger, hotkey and closing rule can be changed on the options page.
+Poplet opens a link, an image, a text search or the current page in a real browser popup window, placed in the centre of the display or next to the pointer, and closes it when you go back to what you were reading. Every trigger, hotkey and closing rule can be changed on the options page.
 
 Target: Microsoft Edge first, any Chromium browser with Manifest V3 second.
 
@@ -26,7 +26,7 @@ Each requirement has an ID. Tickets, tests and commits refer to it.
 |---|---|---|
 | Modifier+click (Shift; can be Ctrl or Alt) | on | link, image |
 | Context menu | on | link, image, selected text, page |
-| Drag and drop (50 px, adjustable) | off | link, image, selected text |
+| Drag and drop (50 px, adjustable) | on | link, image, selected text |
 | Double-tap the modifier while hovering | off | link, image, selected text |
 | Long press, left button (600 ms, adjustable) | off | link, image |
 | Toolbar icon | opens options | page, or a search for the selected text, when set to |
@@ -75,13 +75,13 @@ Each requirement has an ID. Tickets, tests and commits refer to it.
 
 ### Placement and size
 
-**POS-1 Position.** Near the pointer (default), centre, or one of the edges and corners. Near the pointer means centre when there is no pointer position: for a hotkey, the toolbar icon and a menu opened with the keyboard.
+**POS-1 Position.** Centre (default), near the pointer, or one of the edges and corners. Near the pointer means centre when there is no pointer position: for a hotkey, the toolbar icon and a menu opened with the keyboard.
 
 - The popup opens on the display the pointer is on, or the source window's display if there is no pointer position. Displays left of or above the primary have negative coordinates.
 - The popup is always fully inside that display's work area, shrunk if it is larger.
 - "Near the pointer" does not cover the pointer when there is room beside it.
 
-**POS-2 Remembered size.** Default size 900 × 900, editable.
+**POS-2 Remembered size.** Default size 1200 × 900, editable.
 
 - `Per site` (default): resizing a popup saves the size for the hostname it is showing. A hostname with no saved size uses the default size.
 - `One size`: resizing any popup replaces the default size.

@@ -99,8 +99,8 @@ for (const colorScheme of ['light', 'dark']) {
 test('SET-1: an invalid stored value shows as the default, and the others as they are stored', async ({ options }) => {
   await options.evaluate(() => chrome.storage.sync.set({ position: 'moon', defaultWidth: -5, engines: 'none', modifier: 'alt', dim: false }));
   await options.reload();
-  await expect(options.getByLabel('Position')).toHaveValue('pointer');
-  await expect(options.getByLabel('Default width')).toHaveValue('900');
+  await expect(options.getByLabel('Position')).toHaveValue('centre');
+  await expect(options.getByLabel('Default width')).toHaveValue('1200');
   await expect(options.getByRole('group', { name: 'Engine 1' }).getByLabel('Name')).toHaveValue('Google');
   await expect(options.getByRole('combobox', { name: 'Modifier' })).toHaveValue('alt');
   await expect(options.getByLabel('Dim the source page')).not.toBeChecked();

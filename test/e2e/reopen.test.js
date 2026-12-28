@@ -61,7 +61,7 @@ test('ACT-3: a popup that was only moved comes back where it was', async ({ page
   await page.waitForTimeout(1000);
   await close(worker, id);
   await expect.poll(() => popups(worker)).toEqual([]);
-  expect((await reopen(page, worker)).window).toMatchObject({ left: 40, top: 30, width: 900, height: 900 });
+  expect((await reopen(page, worker)).window).toMatchObject({ left: 40, top: 30, width: 1200, height: 900 });
 });
 
 test('ACT-3: a popup that was maximized comes back at the size it had before', async ({ page, site, worker }) => {
