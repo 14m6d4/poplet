@@ -2,7 +2,7 @@
 
 Open links, images, searches and pages in a popup window, without leaving the page you are reading. For Microsoft Edge and other Chromium browsers.
 
-**Status: all of version 1 is there, not released yet.** The full specification is in [`docs/PRD.md`](./docs/PRD.md).
+**Status: all of versions 1 and 2 is there, not released yet.** The full specification is in [`docs/PRD.md`](./docs/PRD.md).
 
 **Open**
 
@@ -11,7 +11,7 @@ Open links, images, searches and pages in a popup window, without leaving the pa
 - Once you turn it on, the context menu opens links in an incognito popup as well.
 - Alt+S searches the selected text with the first engine.
 - Alt+P, or the context menu, turns the whole page into a popup, and back into a tab without losing what you typed. Maximizing a popup makes it a tab too.
-- Dragging selected text searches it. Tapping Shift twice and a long press open popups as well, once you turn them on.
+- Dragging selected text searches it. Tapping Shift twice, a long press, and a click on a link to another site in a pinned tab open popups as well, once you turn them on.
 
 **Close**
 

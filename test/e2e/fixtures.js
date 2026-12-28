@@ -323,8 +323,9 @@ function popupIds(worker) {
 
 // Waits until the content scripts of a loaded page have read the settings, and the last change of them. Before that
 // they leave every key and click to the page or follow the old ones, and only a test is fast enough to make one.
-// In a popup of Poplet they are also told where they are, a moment after the popup is on record.
-async function ready(page, { inPopup = false } = {}) {
+// In a popup of Poplet they are also told where they are, a moment after the popup is on record. So they are in a
+// pinned tab, when the option for that is on.
+async function ready(page, { inPopup = false, isPinnedTab = false } = {}) {
   const session = await page.context().newCDPSession(page);
   const worlds = new Set();
   session.on('Runtime.executionContextCreated', ({ context }) => { if (context.name === 'Poplet') worlds.add(context.id); });
@@ -334,7 +335,7 @@ async function ready(page, { inPopup = false } = {}) {
   const isCurrent = 'chrome.storage.sync.get().then((stored) => JSON.stringify(settings) === JSON.stringify(readSettings(stored)))';
   await expect.poll(async () => {
     const answers = await Promise.all([...worlds].map((contextId) => session
-      .send('Runtime.evaluate', { contextId, awaitPromise: true, expression: inPopup ? `inPopup && ${isCurrent}` : isCurrent })
+      .send('Runtime.evaluate', { contextId, awaitPromise: true, expression: [inPopup && 'inPopup', isPinnedTab && 'isPinnedTab', isCurrent].filter(Boolean).join(' && ') })
       .catch(() => undefined))); // the PDF viewer replaces the document, and its world with it
     return answers.every((answer) => answer?.result.value);
   }).toBe(true);

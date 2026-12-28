@@ -29,6 +29,7 @@ Each requirement has an ID. Tickets, tests and commits refer to it.
 | Drag and drop (50 px, adjustable) | on | link, image, selected text |
 | Double-tap the modifier while hovering | off | link, image, selected text |
 | Long press, left button (600 ms, adjustable) | off | link, image |
+| Click in a pinned tab | off | link to another site |
 | Toolbar icon | opens options | page, or a search for the selected text, when set to |
 
 - An off trigger changes nothing on the page: the browser's and the site's own behaviour is intact.
@@ -69,6 +70,13 @@ Each requirement has an ID. Tickets, tests and commits refer to it.
 
 - The browser has to allow Poplet in incognito first. Until then the item opens nothing, and the toolbar icon says what to do: the browser would open a window that Poplet cannot close or pin.
 - Such a popup is a link popup like any other. It dims its source page and closes by auto-close.
+
+**OPEN-7 Pinned tabs.** Option, default off: in a tab that is pinned in the browser, a plain click on an outside link opens a popup, so that the pinned page stays where it is.
+
+- A link is outside when its hostname differs from that of the page, not counting a leading `www.`. In an iframe it has to differ from the hostname of the iframe and of every page around it.
+- Enter on the link counts as a click.
+- A bare image, a `download` link, a link that is being edited and a button or other control inside a link are left to the page.
+- A page that has only just loaded can miss the first click, because it first has to be told that its tab is pinned.
 
 **ENG-1 Engines.** An editable, ordered list of engines, each a name and a URL containing `%s`.
 
@@ -152,7 +160,7 @@ Auto-close as a whole is an option, default on. Focus events caused by opening a
 
 ### Site rules and settings
 
-**SITE-1 Blocked sites.** A list of hostnames, each covering its subdomains. On a page of a blocked site, modifier+click, drag, double-tap and long press do nothing. The context menu and hotkeys still work. The rule looks at the page where the trigger happens, not at the link's destination. In an iframe, the site of the iframe and of every page around it counts.
+**SITE-1 Blocked sites.** A list of hostnames, each covering its subdomains. On a page of a blocked site, modifier+click, drag, double-tap, long press and a click in a pinned tab do nothing. The context menu and hotkeys still work. The rule looks at the page where the trigger happens, not at the link's destination. In an iframe, the site of the iframe and of every page around it counts.
 
 **SET-1 Options page.** One full page, opened from the toolbar icon by default, with Basic and Advanced groups. It holds the options named in this document and no others, about 30.
 
@@ -172,7 +180,7 @@ Auto-close as a whole is an option, default on. Focus events caused by opening a
 - Plain JavaScript, no build step, no runtime dependencies. The `extension/` folder is what gets loaded unpacked and what gets zipped.
 - The service worker is stopped after about 30 seconds idle. Register every listener synchronously at the top level, and keep no state in globals: open popups and the closed list live in `storage.session`, settings in `storage.sync`, per-site sizes in `storage.local`. This class of bug is why the reference extension forgets sizes and stops reacting to maximize.
 - Read-modify-write on stored state is serialized, so two popups closing together do not lose an update.
-- A page in a popup that an extension opened matches `display-mode: standalone`; one in a tab or a site's own popup does not (tried in headless Chromium and Edge 159). Only pages that match ask the service worker whether they are in a Poplet popup.
+- A page in a popup that an extension opened matches `display-mode: standalone`; one in a tab or a site's own popup does not (tried in headless Chromium and Edge 159). Only pages that match ask the service worker whether they are in a Poplet popup. With OPEN-7 on every page asks, because a page cannot see that its tab is pinned.
 - Display bounds come from `chrome.system.display`, not from the page.
 - Reopen keeps its own list. `chrome.sessions` reports a closed popup as a normal window.
 - Placement, engine URL building, settings validation, site matching and hotkey matching are pure functions with no `chrome.*` calls, so they can be tested directly.
@@ -214,10 +222,6 @@ Test behaviour a user could see, not internals.
 ## Out of scope
 
 Firefox. The Chrome Web Store. AI features, reader mode, hover previews, in-page iframe previews, a custom image viewer, prefetching, telemetry. Always-on-top: extensions cannot set it.
-
-## Later (v2 candidates, do not build now)
-
-Opening links from pinned tabs as popups.
 
 ## Release
 

@@ -1,7 +1,10 @@
 let settings;
 
 async function loadSettings() {
+  const before = settings;
   settings = readSettings(await chrome.storage.sync.get());
+  // Ahead, because a click cannot wait for the answer.
+  if (settings.pinnedTabLinks && !before?.pinnedTabLinks) askIfInPopup();
 }
 
 loadSettings();
@@ -14,16 +17,38 @@ function mayTrigger(name, event) {
   return Boolean(settings?.[name] && event.isTrusted && chrome.runtime?.id && !isBlockedHere());
 }
 
-// SITE-1: a frame counts as its own site and as that of every page around it. about:blank and srcdoc have no
+// A frame counts as its own site and as that of every page around it. about:blank and srcdoc have no
 // site of their own, and origin gives that of the page that wrote them.
+function originsHere() {
+  return [location.origin, origin, ...location.ancestorOrigins];
+}
+
 function isBlockedHere() {
-  return isBlockedSite(settings.blockedSites, [location.origin, origin, ...location.ancestorOrigins]);
+  return isBlockedSite(settings.blockedSites, originsHere());
+}
+
+// The URL that this click opens in a popup, or undefined to leave it to the page.
+function clickedUrl(event) {
+  const isModifierClick = mayTrigger('modifierClick', event) && isModifierHeld(event);
+  const isPinnedTabClick = isPinnedTab && mayTrigger('pinnedTabLinks', event) && hasNoModifier(event);
+  if (!isModifierClick && !isPinnedTabClick) return undefined;
+  const path = pathOf(event);
+  const url = targetUrl(path);
+  return url && (isModifierClick || isOutsideLink(path, url)) ? url : undefined;
+}
+
+// OPEN-7. A plain click means more than following the link when the link is a download or is being edited, or when
+// there is a control in it.
+function isOutsideLink(path, url) {
+  const link = linkIn(path);
+  if (!link || link.hasAttribute('download') || link.isContentEditable) return false;
+  const inside = path.slice(0, path.indexOf(link));
+  return !inside.some((node) => node.matches?.('button, input, select, textarea, label, summary, [role="button"]')) && isOutside(url, originsHere());
 }
 
 // On window in the capture phase from document start, so this runs before any handler of the site.
 window.addEventListener('click', (event) => {
-  if (!mayTrigger('modifierClick', event) || !isModifierHeld(event)) return;
-  const url = targetUrl(pathOf(event));
+  const url = clickedUrl(event);
   if (!url) return;
   event.preventDefault();
   event.stopImmediatePropagation();
@@ -51,7 +76,7 @@ window.addEventListener('keydown', (event) => {
 
 // The key can have gone to a text field, or to another window.
 window.addEventListener('pointerdown', (event) => {
-  if (mayTrigger('modifierClick', event) && isModifierHeld(event) && targetUrl(pathOf(event))) wakeWorker();
+  if (clickedUrl(event)) wakeWorker();
 }, true);
 
 function hasNoModifier(event) {

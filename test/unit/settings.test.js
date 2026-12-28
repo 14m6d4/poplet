@@ -29,7 +29,7 @@ test('SET-1: an invalid value falls back to the default', () => {
 
 test('SET-1: whichever setting is invalid, only that one falls back', () => {
   const stored = {
-    modifierClick: false, modifier: 'alt', drag: false, dragDistance: 80, doubleTap: true, longPress: true, longPressMs: 900,
+    modifierClick: false, modifier: 'alt', drag: false, dragDistance: 80, doubleTap: true, longPress: true, longPressMs: 900, pinnedTabLinks: true,
     blockedSites: ['a.test'], stripTracking: true, duplicatePage: true, promoteOnMaximize: false,
     hotkeyToggle: 'Ctrl+1', hotkeySearch: 'Ctrl+2', hotkeyPin: 'F2', hotkeyReopen: '',
     engines: [{ name: 'A', url: 'https://a.test/%s' }], contextMenu: false, incognitoItem: true, toolbarIcon: 'page',

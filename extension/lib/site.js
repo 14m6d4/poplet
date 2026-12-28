@@ -18,4 +18,10 @@ function isBlockedSite(sites, origins) {
   });
 }
 
-if (typeof module === 'object') module.exports = { isBlockedSite, siteOf };
+// OPEN-7: whether this address is on another hostname than each of these origins, "www." aside.
+function isOutside(url, origins) {
+  const nameOf = (address) => hostnameOf(address)?.replace(/^www\.|\.$/g, '');
+  return origins.every((origin) => nameOf(origin) !== nameOf(url));
+}
+
+if (typeof module === 'object') module.exports = { isBlockedSite, isOutside, siteOf };

@@ -39,20 +39,22 @@ chrome.tabs.onCreated.addListener((tab) => {
 
 chrome.tabs.onAttached.addListener((tabId) => tellIfInPopup(tabId));
 
-chrome.tabs.onUpdated.addListener((tabId, { url, title, status }, tab) => {
+chrome.tabs.onUpdated.addListener((tabId, { url, title, status, pinned }, tab) => {
   // The next page in the tab has had no menu. When it was another tab, menuPointer() only waits for the page again.
   if (url || status === 'loading') chrome.storage.session.remove('lastMenu');
   if (url) rememberUrl(tab);
   if (title) tellTitle(tab, title);
+  if (pinned !== undefined) tellIfInPopup(tabId);
 });
 
-// Tells the frames of a tab whether they are in one of Poplet's popups, and whether that is pinned.
+// Tells the frames of a tab whether they are in one of Poplet's popups, whether that is pinned, and whether they are
+// in a pinned tab.
 async function tellIfInPopup(tabId, frames = {}) {
-  const { windowId, title } = await chrome.tabs.get(tabId);
+  const { windowId, title, pinned: isPinnedTab } = await chrome.tabs.get(tabId);
   const popup = (await getPopups())[windowId];
   // Without a page that listens, there is nobody to tell: a page that is still loading asks by itself. Not awaited: a page
   // that is busy or shows a dialog answers only after that, and openPopup can hold up inOrder().
-  chrome.tabs.sendMessage(tabId, { type: 'inPopup', inPopup: Boolean(popup), pinned: popup?.pinned, title }, frames).catch(() => {});
+  chrome.tabs.sendMessage(tabId, { type: 'inPopup', inPopup: Boolean(popup), pinned: popup?.pinned, isPinnedTab, title }, frames).catch(() => {});
 }
 
 // Tells the page of a pinned popup the title its window got, which a PDF cannot see.

@@ -28,6 +28,7 @@ const SETTINGS = {
   longPress: { fallback: false, isValid: isBoolean },
   // A shorter press would be an ordinary click.
   longPressMs: { fallback: 600, isValid: isIntegerFrom(200, 5000) },
+  pinnedTabLinks: { fallback: false, isValid: isBoolean },
   blockedSites: { fallback: [], isValid: isSiteList },
   stripTracking: { fallback: false, isValid: isBoolean },
   duplicatePage: { fallback: false, isValid: isBoolean },
