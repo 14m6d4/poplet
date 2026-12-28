@@ -114,7 +114,7 @@ Auto-close as a whole is an option, default on. Focus events caused by opening a
 
 ### Popup actions
 
-**ACT-1 Promote.** Turns a popup into a normal tab, keeping page state. Available by the toggle hotkey, the popup's context menu, and maximizing the popup (option, default on). The tab goes to the source window if it is still open, otherwise the last focused normal window, otherwise a new window, and becomes active. An incognito tab only goes to incognito windows.
+**ACT-1 Promote.** Turns a popup into a normal tab, keeping page state. Available by the toggle hotkey, the popup's context menu, and maximizing the popup (option, default on). The tab goes to the source window if it is still open, otherwise the last focused normal window, otherwise a new window, and becomes active. An incognito tab only goes to incognito windows. A pinned tab that was turned into a page popup is pinned again.
 
 **ACT-2 Pin.** Toggles by hotkey or the popup's context menu. A pinned popup shows 📌 at the start of its window title, and keeps it when the page changes its title or navigates. A page without a title shows only 📌. Unpinning or promoting gives the page its own title back.
 

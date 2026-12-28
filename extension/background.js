@@ -312,9 +312,9 @@ chrome.windows.onBoundsChanged.addListener(rememberSize);
 chrome.windows.onBoundsChanged.addListener(rememberBounds);
 
 // Open popups by window id: { kind: 'link' or 'page', pinned, sourceWindowId, tabId, width, height, dimmedTabId,
-// url, bounds, moved }, with closing: true once Poplet closes it. The size is the one Poplet or the user gave it last,
+// url, bounds, moved, wasPinnedTab }, with closing: true once Poplet closes it. The size is the one Poplet or the user gave it last,
 // without maximizing or snapping. dimmedTabId is the tab of the source page until the source window gets focus.
-// The last three are for reopen: an incognito popup has no url, bounds are those before maximizing or minimizing, and
+// url, bounds and moved are for reopen: an incognito popup has no url, bounds are those before maximizing or minimizing, and
 // moved is a newer place that can still be a step on the way to another one.
 // A popup that is not in here is foreign.
 function updatePopups(change) {
@@ -435,6 +435,8 @@ async function promote(tab) {
     await chrome.tabs.update(tab.id, { active: true });
     await chrome.windows.update(windowId, { focused: true });
   }
+  // The browser unpins a tab that moves into a popup.
+  if (popup.wasPinnedTab) await chrome.tabs.update(tab.id, { pinned: true });
   return true;
 }
 
@@ -480,7 +482,7 @@ async function openPopup(content, kind, sourceTab, pointer, { bounds, pinned } =
     ...bounds ? moveInside(workArea, bounds) : place(workArea, size, settings.position, pointer),
   });
   // A page that moved into its own popup leaves no source page to dim.
-  const dimmedTabId = content.tabId === sourceTab.id ? undefined : sourceTab.id;
+  const isSourceTab = content.tabId === sourceTab.id;
   await updatePopups((popups) => ({
     ...popups,
     [popup.id]: {
@@ -492,7 +494,8 @@ async function openPopup(content, kind, sourceTab, pointer, { bounds, pinned } =
       width: popup.width,
       height: popup.height,
       bounds: boundsOf(popup),
-      dimmedTabId,
+      dimmedTabId: isSourceTab ? undefined : sourceTab.id,
+      wasPinnedTab: isSourceTab && sourceTab.pinned,
     },
   }));
   // The page can have gone on to another address before the popup was on record.
