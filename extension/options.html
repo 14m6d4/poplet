@@ -152,6 +152,13 @@
           <button type="button" value="add">Add site</button>
           <p id="site-message" role="status"></p>
         </fieldset>
+        <section>
+          <h3>Settings file</h3>
+          <p>An imported file changes the settings at once, on every device they sync to. Remembered sizes of sites are not in it.</p>
+          <button type="button" id="export">Export settings</button>
+          <label>Import settings <input type="file" id="import" accept=".json"></label>
+          <p id="file-message" role="status"></p>
+        </section>
       </section>
       <p id="save-message" role="status"></p>
     </form>

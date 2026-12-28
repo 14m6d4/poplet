@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { hotkeyOf, actionOf, startsHotkey } = require('../../extension/lib/hotkey.js');
+const { hotkeyOf, actionOf, startsHotkey, sharedHotkey } = require('../../extension/lib/hotkey.js');
 const { readSettings } = require('../../extension/lib/settings.js');
 
 function press(key, code, { ctrl = false, alt = false, shift = false, meta = false, altGraph = false } = {}) {
@@ -64,4 +64,9 @@ test('KEY-1: a key starts a hotkey when it is a modifier of one', () => {
   assert.equal(startsHotkey({ ...settings, hotkeyPin: 'Ctrl+Meta+K' }, 'Meta'), true);
   // Every capital letter begins with Shift, and AltGr is never in a hotkey.
   for (const key of ['Control', 'Meta', 'Shift', 'P', 'F8', 'AltGraph', undefined]) assert.equal(startsHotkey(settings, key), false, key);
+});
+
+test('KEY-1, SET-4: a hotkey of two actions is found, and two actions without one share nothing', () => {
+  assert.equal(sharedHotkey({ hotkeyPin: 'Alt+K', hotkeySearch: 'Alt+S', hotkeyReopen: 'Alt+K' }), 'Alt+K');
+  assert.equal(sharedHotkey({ hotkeyPin: '', hotkeySearch: 'Alt+S', hotkeyReopen: '', modifier: 'Alt+S' }), undefined);
 });

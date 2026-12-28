@@ -65,4 +65,18 @@ function readSettings(stored) {
     ([name, { fallback, isValid }]) => [name, isValid(stored[name]) ? stored[name] : fallback]));
 }
 
-if (typeof module === 'object') module.exports = { readSettings };
+// The settings in the text of an exported file, and the names of those in it that have no valid value. Undefined when it
+// is not such a file.
+function parseSettings(text) {
+  let file;
+  try { file = JSON.parse(text); } catch { return undefined; }
+  const names = Object.keys(SETTINGS).filter((name) => Object.hasOwn(file ?? {}, name));
+  if (!names.length) return undefined;
+  const valid = names.filter((name) => SETTINGS[name].isValid(file[name]));
+  return {
+    values: Object.fromEntries(valid.map((name) => [name, file[name]])),
+    invalid: names.filter((name) => !valid.includes(name)),
+  };
+}
+
+if (typeof module === 'object') module.exports = { parseSettings, readSettings };

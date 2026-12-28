@@ -140,6 +140,10 @@ select {
   width: 16rem;
 }
 
+input[type="file"] {
+  min-width: 0;
+}
+
 input[type="number"] {
   width: 7rem;
 }

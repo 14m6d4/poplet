@@ -154,7 +154,7 @@ Auto-close as a whole is an option, default on. Focus events caused by opening a
 
 **SITE-1 Blocked sites.** A list of hostnames, each covering its subdomains. On a page of a blocked site, modifier+click, drag, double-tap and long press do nothing. The context menu and hotkeys still work. The rule looks at the page where the trigger happens, not at the link's destination. In an iframe, the site of the iframe and of every page around it counts.
 
-**SET-1 Options page.** One full page, opened from the toolbar icon by default, with Basic and Advanced groups. It holds the options named in this document and no others, about 20.
+**SET-1 Options page.** One full page, opened from the toolbar icon by default, with Basic and Advanced groups. It holds the options named in this document and no others, about 30.
 
 - Basic holds modifier+click, the context menu, the toolbar icon, hotkeys, closing, position and size, and engines. Advanced holds the rest.
 - A change applies to open tabs without reloading them.
@@ -164,6 +164,8 @@ Auto-close as a whole is an option, default on. Focus events caused by opening a
 **SET-2 Privacy.** Poplet makes no network requests of its own and collects nothing.
 
 **SET-3 Language.** Interface, repository and store listing are in English.
+
+**SET-4 Settings file.** The options page exports all settings to a JSON file and imports one. An import applies at once. A setting that the file misses, or has no valid value for, stays as it is, and the page names the second kind. A file without any setting, or one that would give two actions the same hotkey, changes nothing. Per-site sizes stay on the device (POS-2) and are not in the file.
 
 ## Implementation decisions
 
@@ -215,7 +217,7 @@ Firefox. The Chrome Web Store. AI features, reader mode, hover previews, in-page
 
 ## Later (v2 candidates, do not build now)
 
-Opening links from pinned tabs as popups, exporting and importing settings.
+Opening links from pinned tabs as popups.
 
 ## Release
 
