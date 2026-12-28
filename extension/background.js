@@ -314,10 +314,10 @@ chrome.windows.onBoundsChanged.addListener(rememberSize);
 chrome.windows.onBoundsChanged.addListener(rememberBounds);
 
 // Open popups by window id: { kind: 'link' or 'page', pinned, sourceWindowId, tabId, width, height, dimmedTabId,
-// url, bounds, moved, wasPinnedTab }, with closing: true once Poplet closes it. The size is the one Poplet or the user gave it last,
-// without maximizing or snapping. dimmedTabId is the tab of the source page until the source window gets focus.
-// url, bounds and moved are for reopen: an incognito popup has no url, bounds are those before maximizing or minimizing, and
-// moved is a newer place that can still be a step on the way to another one.
+// url, bounds, moved, wasPinnedTab }, with closing: true once Poplet closes it. The size is the one Poplet or the user
+// gave it last, without maximizing or snapping. dimmedTabId is the tab of the source page until the source window gets
+// focus. url, bounds and moved are for reopen: an incognito popup has no url, bounds are those before maximizing or
+// minimizing, and moved is a newer place that can still be a step on the way to another one.
 // A popup that is not in here is foreign.
 function updatePopups(change) {
   return updateStored(chrome.storage.session, 'popups', {}, change);
