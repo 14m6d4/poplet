@@ -63,6 +63,8 @@ Each requirement has an ID. Tickets, tests and commits refer to it.
 - Middle click, Ctrl+click and the browser's own "Open link in new tab" still open a tab in the normal window, unless that click is the configured trigger.
 - After such a background tab, or a tab that closes at once, the focus goes back to the popup, also when it is pinned or auto-close is off. When the browser had to open a new normal window for the tab, that window keeps the focus.
 
+**OPEN-5 Tracking parameters.** Option, default off: a link or an image that a trigger opens loses the parameters that only track, such as `utm_source`, `fbclid` and `gclid`. The rest of its address stays exactly as written. The list is fixed. Searches, links followed inside a popup and reopened popups are left alone.
+
 **ENG-1 Engines.** An editable, ordered list of engines, each a name and a URL containing `%s`.
 
 - Defaults: Google (`https://www.google.com/search?q=%s`), Google Translate (`https://translate.google.com/?sl=auto&text=%s&op=translate`).
@@ -208,7 +210,7 @@ Firefox. The Chrome Web Store. AI features, reader mode, hover previews, in-page
 
 ## Later (v2 candidates, do not build now)
 
-Stripping tracking parameters, opening a link in an incognito popup, opening links from pinned tabs as popups, exporting and importing settings.
+Opening a link in an incognito popup, opening links from pinned tabs as popups, exporting and importing settings.
 
 ## Release
 

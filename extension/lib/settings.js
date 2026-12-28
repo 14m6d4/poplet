@@ -29,6 +29,7 @@ const SETTINGS = {
   // A shorter press would be an ordinary click.
   longPressMs: { fallback: 600, isValid: isIntegerFrom(200, 5000) },
   blockedSites: { fallback: [], isValid: isSiteList },
+  stripTracking: { fallback: false, isValid: isBoolean },
   duplicatePage: { fallback: false, isValid: isBoolean },
   promoteOnMaximize: { fallback: true, isValid: isBoolean },
   hotkeyToggle: { fallback: 'Alt+P', isValid: isHotkey },

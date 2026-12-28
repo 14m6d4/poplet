@@ -175,7 +175,7 @@ chrome.contextMenus.onClicked.addListener(async ({ menuItemId, linkUrl, srcUrl, 
   const url = linkUrl ?? srcUrl;
   if (menuItemId === 'openTarget') {
     // The browser offers the item for the address of an image, whatever the link around it is.
-    if (isWebUrl(url)) openPopup({ url }, 'link', tab, pointer);
+    if (isWebUrl(url)) openLink(url, tab, pointer);
     await showProblem(tab.id, isWebUrl(url) ? '' : 'The link of this image is not a web address, so it cannot open in a popup.');
   }
   if (menuItemId.startsWith('engine-')) search(selectionText, tab, Number(menuItemId.slice('engine-'.length)), pointer);
@@ -439,6 +439,12 @@ async function homeOf({ sourceWindowId }, incognito) {
   return [...focusOrder, last?.id].find((id) => open.includes(id)) ?? open.at(-1);
 }
 
+// Opens a popup for a link or an image that the user picked.
+async function openLink(url, sourceTab, pointer) {
+  const { stripTracking } = await loadSettings();
+  await openPopup({ url: stripTracking ? withoutTracking(url) : url }, 'link', sourceTab, pointer);
+}
+
 // Opens a popup that shows { url }, or takes over the live tab { tabId }. The pointer is the
 // { x, y } on the screen where the trigger was, if it had one. A popup that is reopened has the bounds and the pin
 // it was closed with.
@@ -522,7 +528,7 @@ chrome.runtime.onConnect.addListener(() => {});
 // The page has dimmed itself at the click. Without a popup nothing else would end that.
 async function openFromPage({ url, pointer }, tab) {
   try {
-    await openPopup({ url }, 'link', tab, pointer);
+    await openLink(url, tab, pointer);
   } catch (error) {
     await setDimming(tab.id, Object.values(await getPopups()).some((popup) => popup.dimmedTabId === tab.id));
     throw error;

@@ -34,4 +34,16 @@ function engineError({ name, url }) {
     : 'its URL must start with http:// or https://';
 }
 
-if (typeof module === 'object') module.exports = { engineError, engineUrl, hostnameOf, isSearchable, isWebUrl, menuTitle };
+// Parameters that say which advert, mail or person a link came by, and nothing about the page it opens.
+const TRACKING = /^(utm_\w+|fbclid|gclid|gclsrc|gbraid|wbraid|dclid|msclkid|yclid|ttclid|twclid|igshid|igsh|mc_cid|mc_eid|mkt_tok|_hsenc|_hsmi|vero_id|oly_anon_id|oly_enc_id|_openstat)$/i;
+
+// The address without tracking parameters. Not with URLSearchParams, which writes the other ones anew: some servers
+// read "a=%20" and "a=+" differently.
+function withoutTracking(url) {
+  const [, page, query, hash] = /^([^?#]*)\?([^#]*)(.*)$/.exec(url) ?? [];
+  if (!query) return url;
+  const kept = query.split('&').filter((parameter) => !TRACKING.test(parameter.split('=')[0]));
+  return `${page}${kept.length ? '?' : ''}${kept.join('&')}${hash}`;
+}
+
+if (typeof module === 'object') module.exports = { engineError, engineUrl, hostnameOf, isSearchable, isWebUrl, menuTitle, withoutTracking };

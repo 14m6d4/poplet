@@ -19,6 +19,7 @@ test('SET-1: the options are in a Basic and an Advanced group, and are those the
     'Drag a link, an image or selected text, and drop it on nothing', 'Shortest drag (px)',
     'Double-tap the modifier with the pointer on a link, an image or selected text',
     'Long press on a link or an image', 'Long press time (ms)',
+    'Remove tracking parameters, such as utm_source, from a link before it opens',
     'Duplicate the page instead of moving its tab', 'Maximizing a popup turns it into a tab',
     'Dim the source page', 'Dimming (%)',
     'Blocked sites',
