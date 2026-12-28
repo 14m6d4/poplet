@@ -6,9 +6,9 @@ test('SET-1: an empty store gives the documented defaults', () => {
   const settings = readSettings({});
   assert.equal(settings.modifierClick, true);
   assert.equal(settings.modifier, 'shift');
-  assert.equal(settings.position, 'pointer');
+  assert.equal(settings.position, 'centre');
   assert.equal(settings.rememberSize, 'site');
-  assert.equal(settings.defaultWidth, 900);
+  assert.equal(settings.defaultWidth, 1200);
   assert.equal(settings.defaultHeight, 900);
   assert.equal(settings.dim, true);
   assert.equal(settings.dimAmount, 20);
@@ -20,7 +20,7 @@ test('SET-1: an empty store gives the documented defaults', () => {
 test('SET-1: an invalid value falls back to the default', () => {
   assert.equal(readSettings({ modifier: 'hyper' }).modifier, 'shift');
   for (const value of [null, '640', 640.5, -1, 0]) {
-    assert.equal(readSettings({ defaultWidth: value }).defaultWidth, 900, String(value));
+    assert.equal(readSettings({ defaultWidth: value }).defaultWidth, 1200, String(value));
   }
   for (const value of [null, '30', -1, 101]) {
     assert.equal(readSettings({ dimAmount: value }).dimAmount, 20, String(value));
@@ -29,11 +29,11 @@ test('SET-1: an invalid value falls back to the default', () => {
 
 test('SET-1: whichever setting is invalid, only that one falls back', () => {
   const stored = {
-    modifierClick: false, modifier: 'alt', drag: true, doubleTap: true, longPress: true, longPressMs: 900,
+    modifierClick: false, modifier: 'alt', drag: false, dragDistance: 80, doubleTap: true, longPress: true, longPressMs: 900,
     blockedSites: ['a.test'], duplicatePage: true, promoteOnMaximize: false,
     hotkeyToggle: 'Ctrl+1', hotkeySearch: 'Ctrl+2', hotkeyPin: 'F2', hotkeyReopen: '',
     engines: [{ name: 'A', url: 'https://a.test/%s' }], contextMenu: false, toolbarIcon: 'page',
-    position: 'centre', rememberSize: 'one', defaultWidth: 640, defaultHeight: 480,
+    position: 'pointer', rememberSize: 'one', defaultWidth: 640, defaultHeight: 480,
     dim: false, dimAmount: 50, autoClose: false, keepAudible: false, closeOnEsc: false,
   };
   assert.deepEqual(readSettings(stored), stored);
@@ -75,12 +75,17 @@ test('SET-1, ENG-1: one bad engine makes the list fall back, and no other settin
   }
 });
 
-test('SET-1, OPEN-1: drag, double-tap and long press are off by default, and a long press takes 600 ms', () => {
+test('SET-1, OPEN-1: drag is on by default, double-tap and long press are off, and a long press takes 600 ms', () => {
   const { drag, doubleTap, longPress, longPressMs } = readSettings({});
-  assert.deepEqual({ drag, doubleTap, longPress, longPressMs }, { drag: false, doubleTap: false, longPress: false, longPressMs: 600 });
+  assert.deepEqual({ drag, doubleTap, longPress, longPressMs }, { drag: true, doubleTap: false, longPress: false, longPressMs: 600 });
   // A normal click would be a long press, or the timer of the browser would run out at once.
   for (const value of [0, 199, 5001, '700', null]) assert.equal(readSettings({ longPressMs: value }).longPressMs, 600, String(value));
   assert.equal(readSettings({ longPressMs: 1000 }).longPressMs, 1000);
+});
+
+test('SET-1, OPEN-1: a drag needs 50 px by default, and 10 to 500 px can be set', () => {
+  for (const value of [undefined, null, '80', 9, 501, 20.5]) assert.equal(readSettings({ dragDistance: value }).dragDistance, 50, String(value));
+  for (const value of [10, 500]) assert.equal(readSettings({ dragDistance: value }).dragDistance, value);
 });
 
 test('SET-1, SITE-1: no site is blocked by default, and a list with anything but hostnames falls back', () => {

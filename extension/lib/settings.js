@@ -21,7 +21,9 @@ const MIN_SIZE = 200;
 const SETTINGS = {
   modifierClick: { fallback: true, isValid: isBoolean },
   modifier: { fallback: 'shift', isValid: isOneOf('shift', 'ctrl', 'alt') },
-  drag: { fallback: false, isValid: isBoolean },
+  drag: { fallback: true, isValid: isBoolean },
+  // The browser itself starts a drag after a few px, which can happen in a click.
+  dragDistance: { fallback: 50, isValid: isIntegerFrom(10, 500) },
   doubleTap: { fallback: false, isValid: isBoolean },
   longPress: { fallback: false, isValid: isBoolean },
   // A shorter press would be an ordinary click.
@@ -43,11 +45,11 @@ const SETTINGS = {
   contextMenu: { fallback: true, isValid: isBoolean },
   toolbarIcon: { fallback: 'options', isValid: isOneOf('options', 'page', 'search') },
   position: {
-    fallback: 'pointer',
+    fallback: 'centre',
     isValid: isOneOf('pointer', 'centre', 'top', 'bottom', 'left', 'right', 'top-left', 'top-right', 'bottom-left', 'bottom-right'),
   },
   rememberSize: { fallback: 'site', isValid: isOneOf('site', 'one', 'off') },
-  defaultWidth: { fallback: 900, isValid: isIntegerFrom(MIN_SIZE) },
+  defaultWidth: { fallback: 1200, isValid: isIntegerFrom(MIN_SIZE) },
   defaultHeight: { fallback: 900, isValid: isIntegerFrom(MIN_SIZE) },
   dim: { fallback: true, isValid: isBoolean },
   dimAmount: { fallback: 20, isValid: isIntegerFrom(0, 100) },

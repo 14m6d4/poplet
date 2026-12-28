@@ -65,7 +65,7 @@ window.addEventListener('click', (event) => {
 let dragged;
 // Whether the page leaves a drop at the last place of the drag to Poplet.
 let takesDrop = false;
-// Ends the listeners of the last dragover.
+// Ends the listeners of the last dragenter or dragover.
 let dragoverEnd = new AbortController();
 
 // Also tells the other frames of the tab, because the drag can end in one of those.
@@ -117,26 +117,31 @@ window.addEventListener('dragstart', (event) => {
   setDragged({ ...target, screenX: event.screenX, screenY: event.screenY });
 }, true);
 
-window.addEventListener('dragover', (event) => {
-  takesDrop = false;
-  dragoverEnd.abort();
-  if (!dragged) return;
-  dragoverEnd = new AbortController();
-  // On every element, because the page can stop the event at any of them without accepting the drop. Added again each
-  // time, to come after the listeners the page has there.
-  // shortcut: misses stopImmediatePropagation and a stop on window on the way down, which need a guess from the
-  // dragover before. Upgrade when a site does that without accepting the drop.
-  for (const node of pathOf(event)) {
-    for (const capture of [true, false]) node.addEventListener('dragover', takeDrop, { capture, signal: dragoverEnd.signal });
-  }
-}, true);
+// The browser gives up a drop when the last event before it was not accepted, and on each element it comes to it sends
+// a dragenter first. So take the drop from the first event on, or a quick drag is lost.
+// shortcut: a quick drop on a target that accepts only in dragover opens a popup, because nothing tells of that target yet.
+for (const type of ['dragenter', 'dragover']) {
+  window.addEventListener(type, (event) => {
+    takesDrop = false;
+    dragoverEnd.abort();
+    if (!dragged) return;
+    dragoverEnd = new AbortController();
+    // On every element, because the page can stop the event at any of them without accepting the drop. Added again each
+    // time, to come after the listeners the page has there.
+    // shortcut: misses stopImmediatePropagation and a stop on window on the way down, which need a guess from the
+    // event before. Upgrade when a site does that without accepting the drop.
+    for (const node of pathOf(event)) {
+      for (const capture of [true, false]) node.addEventListener(type, takeDrop, { capture, signal: dragoverEnd.signal });
+    }
+  }, true);
+}
 
 function takeDrop(event) {
   // Only the last listener that the event reaches knows whether the page accepted the drop. cancelBubble is true once
   // the event was stopped.
   const isLast = event.cancelBubble || (event.currentTarget === window && event.eventPhase === Event.BUBBLING_PHASE);
   if (!isLast) return;
-  if (!dragged || !mayTrigger('drag', event) || distance(dragged, event) < 50) return;
+  if (!dragged || !mayTrigger('drag', event)) return;
   if (event.defaultPrevented && event.dataTransfer.dropEffect !== 'none') return;
   // The browser itself drops into text fields.
   if (pathOf(event)[0].matches?.(':read-write')) return;
@@ -150,7 +155,7 @@ window.addEventListener('drop', (event) => {
   if (!takesDrop || !dragged || !event.isTrusted) return;
   event.preventDefault();
   event.stopImmediatePropagation();
-  openTarget(dragged, event);
+  if (distance(dragged, event) >= settings.dragDistance) openTarget(dragged, event);
 }, true);
 
 window.addEventListener('dragend', () => { if (dragged) setDragged(undefined); }, true);

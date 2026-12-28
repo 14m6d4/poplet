@@ -16,7 +16,7 @@ test('SET-1: the options are in a Basic and an Advanced group, and are those the
     'Engines', 'Engine 1', 'Engine 2',
   ]);
   expect(await optionsIn(options, 'Advanced')).toEqual([
-    'Drag a link, an image or selected text, and drop it on nothing',
+    'Drag a link, an image or selected text, and drop it on nothing', 'Shortest drag (px)',
     'Double-tap the modifier with the pointer on a link, an image or selected text',
     'Long press on a link or an image', 'Long press time (ms)',
     'Duplicate the page instead of moving its tab', 'Maximizing a popup turns it into a tab',
@@ -99,8 +99,8 @@ for (const colorScheme of ['light', 'dark']) {
 test('SET-1: an invalid stored value shows as the default, and the others as they are stored', async ({ options }) => {
   await options.evaluate(() => chrome.storage.sync.set({ position: 'moon', defaultWidth: -5, engines: 'none', modifier: 'alt', dim: false }));
   await options.reload();
-  await expect(options.getByLabel('Position')).toHaveValue('pointer');
-  await expect(options.getByLabel('Default width')).toHaveValue('900');
+  await expect(options.getByLabel('Position')).toHaveValue('centre');
+  await expect(options.getByLabel('Default width')).toHaveValue('1200');
   await expect(options.getByRole('group', { name: 'Engine 1' }).getByLabel('Name')).toHaveValue('Google');
   await expect(options.getByRole('combobox', { name: 'Modifier' })).toHaveValue('alt');
   await expect(options.getByLabel('Dim the source page')).not.toBeChecked();

@@ -5,6 +5,7 @@ test.beforeEach(async ({ page, site, worker }) => {
 });
 
 const shift = { modifiers: ['Shift'] };
+const nearPointer = (worker) => worker.evaluate(() => chrome.storage.sync.set({ position: 'pointer', defaultWidth: 900 }));
 
 // Waits until a change on the options page is stored, so that the next popup uses it.
 function stored(options, settings) {
@@ -12,6 +13,7 @@ function stored(options, settings) {
 }
 
 test('POS-1: a popup opens beside the pointer', async ({ page, worker }) => {
+  await nearPointer(worker);
   await page.evaluate(() => addEventListener('mousedown', (event) => { window.pointer = [event.screenX, event.screenY]; }));
   await page.click('#link', shift);
   await expect.poll(() => popups(worker)).toHaveLength(1);
@@ -20,6 +22,7 @@ test('POS-1: a popup opens beside the pointer', async ({ page, worker }) => {
 });
 
 test('POS-1: a popup opens beside the pointer at 200% page zoom', async ({ page, worker }) => {
+  await nearPointer(worker);
   const at100 = await page.evaluate(() => ({ left: screenX + outerWidth - innerWidth, bottom: screenY + outerHeight }));
   await worker.evaluate(async () => {
     const [tab] = await chrome.tabs.query({ title: 'Links' });
@@ -37,6 +40,7 @@ test('POS-1: a popup opens beside the pointer at 200% page zoom', async ({ page,
 });
 
 test('POS-1: a link opened by keyboard has no pointer, so its popup is centred on the display of the source window', async ({ page, worker }) => {
+  await nearPointer(worker);
   await worker.evaluate(async () => {
     const half = (left) => ({ left, top: 0, width: 960, height: 1080 });
     chrome.system.display.getInfo = async () => [half(0), half(960)].map((area) => ({ bounds: area, workArea: area }));
@@ -50,14 +54,14 @@ test('POS-1: a link opened by keyboard has no pointer, so its popup is centred o
 
 test('POS-1, SET-1: the options page changes the position', async ({ page, options, worker }) => {
   const position = options.getByRole('combobox', { name: 'Position' });
-  await expect(position).toHaveValue('pointer');
+  await expect(position).toHaveValue('centre');
   const area = await workArea(worker);
-  const right = area.left + area.width - 900;
+  const right = area.left + area.width - 1200;
   const bottom = area.top + area.height - 900;
   const centre = Math.round((area.left + right) / 2);
   const middle = Math.round((area.top + bottom) / 2);
   for (const [label, value, left, top] of [
-    ['Centre', 'centre', centre, middle], ['Bottom right corner', 'bottom-right', right, bottom], ['Left edge', 'left', area.left, middle],
+    ['Bottom right corner', 'bottom-right', right, bottom], ['Left edge', 'left', area.left, middle], ['Centre', 'centre', centre, middle],
   ]) {
     await options.bringToFront();
     await position.selectOption(label);
@@ -73,7 +77,7 @@ test('POS-1, SET-1: the options page changes the position', async ({ page, optio
 test('POS-2, SET-1: the options page changes the default size', async ({ page, options, worker }) => {
   const width = options.getByLabel('Default width');
   const height = options.getByLabel('Default height');
-  await expect(width).toHaveValue('900');
+  await expect(width).toHaveValue('1200');
   await expect(height).toHaveValue('900');
   await width.fill('640');
   await height.fill('5000');
@@ -89,37 +93,37 @@ test('POS-2, SET-1: the options page changes the default size', async ({ page, o
 test('POS-2, SET-1: holding an arrow key stores the size it ends at, and the next change is stored too', async ({ options }) => {
   // The browser refuses more than 120 writes of synced settings in a minute.
   const width = options.getByLabel('Default width');
-  await expect(width).toHaveValue('900');
+  await expect(width).toHaveValue('1200');
   await width.focus();
   for (let step = 0; step < 300; step++) await options.keyboard.down('ArrowUp');
   await options.keyboard.up('ArrowUp');
   await options.getByLabel('Dim the source page').uncheck();
-  await stored(options, { defaultWidth: 1200, dim: false });
-  await expect(width).toHaveValue('1200');
+  await stored(options, { defaultWidth: 1500, dim: false });
+  await expect(width).toHaveValue('1500');
 });
 
 test('POS-2, SET-1: a size typed right after an arrow key step is stored as typed', async ({ options }) => {
   const width = options.getByLabel('Default width');
-  await expect(width).toHaveValue('900');
+  await expect(width).toHaveValue('1200');
   await width.press('ArrowUp');
   await width.press('ControlOrMeta+A');
   // Slow enough that the step is stored between two digits.
-  await width.pressSequentially('1200', { delay: 200 });
-  await stored(options, { defaultWidth: 901 });
-  await expect(width).toHaveValue('1200');
+  await width.pressSequentially('1000', { delay: 200 });
+  await stored(options, { defaultWidth: 1201 });
+  await expect(width).toHaveValue('1000');
   await width.blur();
-  await stored(options, { defaultWidth: 1200 });
-  await expect(width).toHaveValue('1200');
+  await stored(options, { defaultWidth: 1000 });
+  await expect(width).toHaveValue('1000');
 });
 
 test('POS-2, SET-1: a size that changes elsewhere waits until the field is no longer edited', async ({ options }) => {
   const width = options.getByLabel('Default width');
-  await expect(width).toHaveValue('900');
+  await expect(width).toHaveValue('1200');
   await width.press('End');
   await width.press('Backspace');
   await options.evaluate(() => chrome.storage.sync.set({ defaultWidth: 700 }));
   await options.waitForTimeout(500);
-  await expect(width).toHaveValue('90');
+  await expect(width).toHaveValue('120');
   await width.press('0');
   await width.blur();
   await expect(width).toHaveValue('700');
@@ -127,10 +131,10 @@ test('POS-2, SET-1: a size that changes elsewhere waits until the field is no lo
 
 test('POS-2, SET-1: a size changed just before the options page closes is stored', async ({ options, worker }) => {
   const width = options.getByLabel('Default width');
-  await expect(width).toHaveValue('900');
+  await expect(width).toHaveValue('1200');
   await width.press('ArrowUp');
   await options.close();
-  await stored(worker, { defaultWidth: 901 });
+  await stored(worker, { defaultWidth: 1201 });
 });
 
 test('POS-2, SET-1: the options page does not store a size that is not valid', async ({ options }) => {

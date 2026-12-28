@@ -21,6 +21,7 @@ async function expectNoPopup(page, worker) {
 }
 
 test('OPEN-1, POS-1: tapping the modifier twice opens the link under the pointer, next to it', async ({ page, site, worker }) => {
+  await worker.evaluate(() => chrome.storage.sync.set({ position: 'pointer' }));
   await page.evaluate(() => addEventListener('mousemove', (event) => { window.at = event.screenX; }));
   await hover(page, await pointOn(page.locator('#link')));
   await page.keyboard.press('Shift');
