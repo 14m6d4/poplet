@@ -106,6 +106,16 @@ test('OPEN-1: a drag of less than 50 px opens nothing, and one of 50 px does', a
   await expect.poll(() => popups(worker)).toHaveLength(1);
 });
 
+// A quick drag ends right after it came onto another element, where the browser has only sent dragenter. mouse.up()
+// cannot show that, because Playwright has sent a dragover to the same place before it.
+test('OPEN-1: a quick drag opens a popup', async ({ context, page, site, worker }) => {
+  const { x, y } = await link(page);
+  await dragBy(page, { x, y }, 10);
+  const session = await context.newCDPSession(page);
+  await session.send('Input.dispatchDragEvent', { type: 'drop', x: x + 200, y, data: { items: [], dragOperationsMask: 1 } });
+  await expect.poll(() => popups(worker)).toMatchObject([{ url: `${site}/target` }]);
+});
+
 test('OPEN-1: Esc during a drag opens nothing', async ({ page, worker }) => {
   await dragBy(page, await link(page), 200);
   await page.keyboard.press('Escape');
