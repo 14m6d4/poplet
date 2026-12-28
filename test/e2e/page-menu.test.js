@@ -303,7 +303,7 @@ test('ENG-1: changes in quick succession leave the menu of the last one', async 
 test('OPEN-1, SET-1: the context menu can be turned off, all of it, and on again', async ({ options, worker }) => {
   const all = ['openPage', 'openTarget', 'search', 'engine-0', 'engine-1'];
   await expect.poll(() => itemsThere(worker)).toEqual(all);
-  const contextMenu = options.getByLabel('Context menu');
+  const contextMenu = options.getByLabel('Context menu', { exact: true });
   await expect(contextMenu).toBeChecked();
   await contextMenu.uncheck();
   await expect.poll(() => itemsThere(worker)).toEqual([]);
