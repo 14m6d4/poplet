@@ -108,6 +108,27 @@ test('ACT-1: resizing a popup to the whole work area or restoring a maximized on
   expect(await popups(worker)).toMatchObject([{ id, width: 700, height: 500 }]);
 });
 
+test('ACT-1: a maximized popup is promoted when its event still says normal', async ({ page, worker }) => {
+  const id = await maximizeUnnoticed(page, worker);
+  await worker.evaluate(async (popupId) => {
+    chrome.windows.onBoundsChanged.dispatch({ ...await chrome.windows.get(popupId), state: 'normal' });
+  }, id);
+  await expect.poll(() => popups(worker)).toEqual([]);
+});
+
+test('ACT-1: a popup that is maximized before it is on record is promoted too', async ({ page, worker }) => {
+  const id = await maximizeUnnoticed(page, worker);
+  await worker.evaluate(async (popupId) => {
+    const window = await chrome.windows.get(popupId);
+    const record = await chrome.storage.session.get('popups');
+    await chrome.storage.session.set({ popups: {} });
+    chrome.windows.onBoundsChanged.dispatch(window);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    await chrome.storage.session.set(record);
+  }, id);
+  await expect.poll(() => popups(worker)).toEqual([]);
+});
+
 test('OPEN-3: with the option on, the page is duplicated and the original tab stays', async ({ page, site, options, worker }) => {
   const [source] = await windows(worker);
   const duplicate = options.getByLabel('Duplicate the page instead of moving its tab');
@@ -146,6 +167,20 @@ async function openLinkPopup(page, worker) {
   await ready(popup);
   await expect.poll(() => worker.evaluate(async () => Object.keys((await chrome.storage.session.get('popups')).popups ?? {}))).toHaveLength(1);
   return popup;
+}
+
+// Opens a link popup and maximizes it with the option off, then turns the option on: the popup is maximized, and the
+// event that says so is past. Gives its window id.
+async function maximizeUnnoticed(page, worker) {
+  await openLinkPopup(page, worker);
+  const [{ id }] = await popups(worker);
+  await worker.evaluate(async (popupId) => {
+    await chrome.storage.sync.set({ promoteOnMaximize: false });
+    await chrome.windows.update(popupId, { state: 'maximized' });
+  }, id);
+  await page.waitForTimeout(1000);
+  await worker.evaluate(() => chrome.storage.sync.set({ promoteOnMaximize: true }));
+  return id;
 }
 
 async function promoteByHotkey(popup, worker) {
