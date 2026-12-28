@@ -254,3 +254,17 @@ test('OPEN-1, SET-1: the options page turns dragging on, and open tabs follow â€
   await dragAndDrop(page, await link(page), 200);
   await expect.poll(() => popups(worker)).toHaveLength(1);
 });
+
+test('OPEN-1, SET-1: the options page sets how long a drag has to be, and open tabs follow', async ({ page, options, worker }) => {
+  const distance = options.getByLabel('Shortest drag (px)');
+  await expect(distance).toHaveValue('50');
+  for (const [px, count] of [[400, 0], [10, 1]]) {
+    await distance.fill(String(px));
+    await distance.press('Tab');
+    await expect.poll(() => worker.evaluate(async () => (await chrome.storage.sync.get()).dragDistance)).toBe(px);
+    await page.bringToFront();
+    await dragAndDrop(page, await link(page), 200);
+    if (count) await expect.poll(() => popups(worker)).toHaveLength(count);
+    else await expectNoPopup(page, worker);
+  }
+});

@@ -16,7 +16,7 @@ test('SET-1: the options are in a Basic and an Advanced group, and are those the
     'Engines', 'Engine 1', 'Engine 2',
   ]);
   expect(await optionsIn(options, 'Advanced')).toEqual([
-    'Drag a link, an image or selected text, and drop it on nothing',
+    'Drag a link, an image or selected text, and drop it on nothing', 'Shortest drag (px)',
     'Double-tap the modifier with the pointer on a link, an image or selected text',
     'Long press on a link or an image', 'Long press time (ms)',
     'Duplicate the page instead of moving its tab', 'Maximizing a popup turns it into a tab',

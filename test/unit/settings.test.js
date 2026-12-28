@@ -29,7 +29,7 @@ test('SET-1: an invalid value falls back to the default', () => {
 
 test('SET-1: whichever setting is invalid, only that one falls back', () => {
   const stored = {
-    modifierClick: false, modifier: 'alt', drag: true, doubleTap: true, longPress: true, longPressMs: 900,
+    modifierClick: false, modifier: 'alt', drag: true, dragDistance: 80, doubleTap: true, longPress: true, longPressMs: 900,
     blockedSites: ['a.test'], duplicatePage: true, promoteOnMaximize: false,
     hotkeyToggle: 'Ctrl+1', hotkeySearch: 'Ctrl+2', hotkeyPin: 'F2', hotkeyReopen: '',
     engines: [{ name: 'A', url: 'https://a.test/%s' }], contextMenu: false, toolbarIcon: 'page',
@@ -81,6 +81,11 @@ test('SET-1, OPEN-1: drag, double-tap and long press are off by default, and a l
   // A normal click would be a long press, or the timer of the browser would run out at once.
   for (const value of [0, 199, 5001, '700', null]) assert.equal(readSettings({ longPressMs: value }).longPressMs, 600, String(value));
   assert.equal(readSettings({ longPressMs: 1000 }).longPressMs, 1000);
+});
+
+test('SET-1, OPEN-1: a drag needs 50 px by default, and 10 to 500 px can be set', () => {
+  for (const value of [undefined, null, '80', 9, 501, 20.5]) assert.equal(readSettings({ dragDistance: value }).dragDistance, 50, String(value));
+  for (const value of [10, 500]) assert.equal(readSettings({ dragDistance: value }).dragDistance, value);
 });
 
 test('SET-1, SITE-1: no site is blocked by default, and a list with anything but hostnames falls back', () => {

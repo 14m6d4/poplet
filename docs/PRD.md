@@ -26,7 +26,7 @@ Each requirement has an ID. Tickets, tests and commits refer to it.
 |---|---|---|
 | Modifier+click (Shift; can be Ctrl or Alt) | on | link, image |
 | Context menu | on | link, image, selected text, page |
-| Drag and drop | off | link, image, selected text |
+| Drag and drop (50 px, adjustable) | off | link, image, selected text |
 | Double-tap the modifier while hovering | off | link, image, selected text |
 | Long press, left button (600 ms, adjustable) | off | link, image |
 | Toolbar icon | opens options | page, or a search for the selected text, when set to |
@@ -34,7 +34,7 @@ Each requirement has an ID. Tickets, tests and commits refer to it.
 - An off trigger changes nothing on the page: the browser's and the site's own behaviour is intact.
 - A trigger that fires suppresses the browser's default action and the site's own click handler. One gesture never both opens a popup and navigates.
 - Triggers work in iframes, in shadow DOM and on SVG links.
-- Drag needs at least 50 px of movement. Pressing Esc, or dropping on a target that accepts the drop, opens nothing.
+- A drag has to end at least 50 px from where it began. This distance can be set from 10 to 500 px. Pressing Esc, or dropping on a target that accepts the drop, opens nothing.
 - A drag that starts in a cross-origin iframe has to end in that iframe. A drag that the site allows only as a move opens nothing.
 - Both taps of a double-tap have to fit in 600 ms. A link or image under the pointer goes before selected text. Another key, a click or the wheel between the taps cancels it.
 - The time of a long press can be set from 200 to 5000 ms. Releasing the button, moving more than 5 px, a key, another button, the wheel or a scroll ends the press.

@@ -22,6 +22,8 @@ const SETTINGS = {
   modifierClick: { fallback: true, isValid: isBoolean },
   modifier: { fallback: 'shift', isValid: isOneOf('shift', 'ctrl', 'alt') },
   drag: { fallback: false, isValid: isBoolean },
+  // The browser itself starts a drag after a few px, which can happen in a click.
+  dragDistance: { fallback: 50, isValid: isIntegerFrom(10, 500) },
   doubleTap: { fallback: false, isValid: isBoolean },
   longPress: { fallback: false, isValid: isBoolean },
   // A shorter press would be an ordinary click.

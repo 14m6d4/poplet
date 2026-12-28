@@ -155,7 +155,7 @@ window.addEventListener('drop', (event) => {
   if (!takesDrop || !dragged || !event.isTrusted) return;
   event.preventDefault();
   event.stopImmediatePropagation();
-  if (distance(dragged, event) >= 50) openTarget(dragged, event);
+  if (distance(dragged, event) >= settings.dragDistance) openTarget(dragged, event);
 }, true);
 
 window.addEventListener('dragend', () => { if (dragged) setDragged(undefined); }, true);
