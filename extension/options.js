@@ -33,6 +33,7 @@ form.addEventListener('change', ({ target }) => {
   // The fields of an engine have no setting of their own: the list is one.
   if (target.closest('#engines')) return saveEngines();
   if (target === siteInput) return;
+  if (target === importInput) return importSettings();
   if (!target.reportValidity()) return;
   editing = undefined;
   const value = { checkbox: target.checked, number: target.valueAsNumber }[target.type] ?? target.value;
@@ -225,6 +226,45 @@ form.elements.blockedSites.addEventListener('click', ({ target }) => {
 siteInput.addEventListener('keydown', (event) => {
   if (event.key === 'Enter' && !event.isComposing) addSite();
 });
+
+const importInput = document.getElementById('import');
+
+document.getElementById('export').addEventListener('click', async () => {
+  // A number that was just typed waits for its timer.
+  await save();
+  const settings = readSettings(await chrome.storage.sync.get());
+  const href = URL.createObjectURL(new Blob([JSON.stringify(settings, null, 2)], { type: 'application/json' }));
+  Object.assign(document.createElement('a'), { href, download: 'poplet-settings.json' }).click();
+  URL.revokeObjectURL(href);
+});
+
+async function importSettings() {
+  const [file] = importInput.files;
+  if (!file) return;
+  const text = await file.text();
+  // Choosing the same file again is a change then.
+  importInput.value = '';
+  await save();
+  showFileMessage(await importText(text));
+}
+
+// Stores the settings in this text and gives what to tell about that.
+async function importText(text) {
+  const { values, invalid } = parseSettings(text) ?? {};
+  if (!values) return 'Nothing is imported: this is not a file with settings of Poplet.';
+  const shared = sharedHotkey({ ...readSettings(await chrome.storage.sync.get()), ...values });
+  if (shared) return `Nothing is imported: two actions would have the hotkey ${shared}.`;
+  try {
+    await chrome.storage.sync.set(values);
+  } catch (error) {
+    return `Nothing is imported: ${error.message}`;
+  }
+  return invalid.length ? `Settings imported, except those without a valid value: ${invalid.join(', ')}.` : 'Settings imported.';
+}
+
+function showFileMessage(text) {
+  document.getElementById('file-message').textContent = text;
+}
 
 form.addEventListener('submit', (event) => event.preventDefault());
 

@@ -28,7 +28,9 @@ const SETTINGS = {
   longPress: { fallback: false, isValid: isBoolean },
   // A shorter press would be an ordinary click.
   longPressMs: { fallback: 600, isValid: isIntegerFrom(200, 5000) },
+  pinnedTabLinks: { fallback: false, isValid: isBoolean },
   blockedSites: { fallback: [], isValid: isSiteList },
+  stripTracking: { fallback: false, isValid: isBoolean },
   duplicatePage: { fallback: false, isValid: isBoolean },
   promoteOnMaximize: { fallback: true, isValid: isBoolean },
   hotkeyToggle: { fallback: 'Alt+P', isValid: isHotkey },
@@ -43,6 +45,7 @@ const SETTINGS = {
     isValid: isEngineList,
   },
   contextMenu: { fallback: true, isValid: isBoolean },
+  incognitoItem: { fallback: false, isValid: isBoolean },
   toolbarIcon: { fallback: 'options', isValid: isOneOf('options', 'page', 'search') },
   position: {
     fallback: 'centre',
@@ -63,4 +66,18 @@ function readSettings(stored) {
     ([name, { fallback, isValid }]) => [name, isValid(stored[name]) ? stored[name] : fallback]));
 }
 
-if (typeof module === 'object') module.exports = { readSettings };
+// The settings in the text of an exported file, and the names of those in it that have no valid value. Undefined when it
+// is not such a file.
+function parseSettings(text) {
+  let file;
+  try { file = JSON.parse(text); } catch { return undefined; }
+  const names = Object.keys(SETTINGS).filter((name) => Object.hasOwn(file ?? {}, name));
+  if (!names.length) return undefined;
+  const valid = names.filter((name) => SETTINGS[name].isValid(file[name]));
+  return {
+    values: Object.fromEntries(valid.map((name) => [name, file[name]])),
+    invalid: names.filter((name) => !valid.includes(name)),
+  };
+}
+
+if (typeof module === 'object') module.exports = { parseSettings, readSettings };

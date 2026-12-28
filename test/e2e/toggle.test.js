@@ -25,6 +25,32 @@ test('OPEN-3, ACT-1: toggling a page there and back keeps its form input and Jav
   await other.close();
 });
 
+test('ACT-1: a pinned tab is pinned again when it comes back, and its duplicate is not', async ({ context, page, worker }) => {
+  await context.newPage(); // keeps the source window open
+  await page.bringToFront();
+  await worker.evaluate(async () => {
+    const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+    await chrome.tabs.update(tab.id, { pinned: true });
+  });
+  const pins = () => worker.evaluate(async () => (await chrome.tabs.query({})).map(({ pinned }) => pinned));
+  await page.keyboard.press('Alt+P');
+  await expect.poll(() => popups(worker)).toHaveLength(1);
+  await page.keyboard.press('Alt+P');
+  await expect.poll(() => popups(worker)).toEqual([]);
+  await expect.poll(pins).toEqual([true, false]);
+
+  await worker.evaluate(() => chrome.storage.sync.set({ duplicatePage: true }));
+  const opened = context.waitForEvent('page');
+  await page.bringToFront();
+  await page.keyboard.press('Alt+P');
+  const duplicate = await opened;
+  await expect.poll(() => popups(worker)).toHaveLength(1);
+  await ready(duplicate, { inPopup: true });
+  await duplicate.keyboard.press('Alt+P');
+  await expect.poll(() => popups(worker)).toEqual([]);
+  await expect.poll(pins).toEqual([true, false, false]);
+});
+
 test('ACT-1: a promoted link popup goes to its source window, not to the last focused one', async ({ page, site, worker }) => {
   const [source] = await windows(worker);
   const popup = await openLinkPopup(page, worker);

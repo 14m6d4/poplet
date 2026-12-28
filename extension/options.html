@@ -128,6 +128,12 @@
           <label><input type="checkbox" name="doubleTap"> Double-tap the modifier with the pointer on a link, an image or selected text</label>
           <label><input type="checkbox" name="longPress"> Long press on a link or an image</label>
           <label>Long press time (ms) <input type="number" name="longPressMs" min="200" max="5000" required></label>
+          <label><input type="checkbox" name="pinnedTabLinks"> Click a link to another site in a pinned tab</label>
+        </section>
+        <section>
+          <h3>Links</h3>
+          <label><input type="checkbox" name="incognitoItem"> Offer an incognito popup in the context menu of links</label>
+          <label><input type="checkbox" name="stripTracking"> Remove tracking parameters, such as utm_source, from a link before it opens</label>
         </section>
         <section>
           <h3>Pages and tabs</h3>
@@ -141,12 +147,19 @@
         </section>
         <fieldset name="blockedSites" aria-describedby="site-help">
           <legend><h3>Blocked sites</h3></legend>
-          <p id="site-help">On the pages of these sites and of their subdomains, modifier+click, drag and drop, double-tap and long press do nothing. The context menu and hotkeys still work.</p>
+          <p id="site-help">On the pages of these sites and of their subdomains, modifier+click, drag and drop, double-tap, long press and a click in a pinned tab do nothing. The context menu and hotkeys still work.</p>
           <ul id="sites"></ul>
           <label>Site <input id="site" inputmode="url" autocapitalize="off" spellcheck="false" placeholder="example.com"></label>
           <button type="button" value="add">Add site</button>
           <p id="site-message" role="status"></p>
         </fieldset>
+        <section>
+          <h3>Settings file</h3>
+          <p>An imported file changes the settings at once, on every device they sync to. Remembered sizes of sites are not in it.</p>
+          <button type="button" id="export">Export settings</button>
+          <label>Import settings <input type="file" id="import" accept=".json"></label>
+          <p id="file-message" role="status"></p>
+        </section>
       </section>
       <p id="save-message" role="status"></p>
     </form>

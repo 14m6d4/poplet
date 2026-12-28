@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { isBlockedSite, siteOf } = require('../../extension/lib/site.js');
+const { isBlockedSite, isOutside, siteOf } = require('../../extension/lib/site.js');
 
 test('SITE-1: a blocked hostname covers its subdomains, and no other host that ends with the same letters', () => {
   const cases = [
@@ -34,6 +34,15 @@ test('SITE-1: a frame is on a blocked site when it, or any page around it, is', 
   assert.equal(isBlockedSite(['example.com'], ['null', 'https://example.com']), true);
   assert.equal(isBlockedSite(['example.com'], ['https://ads.test', 'https://news.test', 'https://example.com']), true);
   assert.equal(isBlockedSite(['example.com'], ['https://ads.test', 'https://news.test']), false);
+});
+
+test('OPEN-7: an outside link goes to another hostname than the page, www. aside, and than every page around it', () => {
+  const page = 'https://mail.example.com';
+  for (const url of ['https://docs.example.com/', 'https://example.com/', 'https://other.test/']) assert.equal(isOutside(url, [page]), true, url);
+  for (const url of ['http://mail.example.com:8080/a', 'https://www.mail.example.com/', 'https://MAIL.example.com./']) assert.equal(isOutside(url, [page]), false, url);
+  assert.equal(isOutside('https://example.com/', ['https://www.example.com']), false);
+  assert.equal(isOutside('https://example.com/', ['null', 'https://frame.test', 'https://example.com']), false);
+  assert.equal(isOutside('https://example.com/', ['null', 'https://frame.test']), true);
 });
 
 test('SITE-1: the hostname is taken from what the user types or pastes', () => {

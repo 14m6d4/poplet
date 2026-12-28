@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { displayOf, isResize, moveInside, place } = require('../../extension/lib/placement.js');
+const { displayOf, halfOf, isResize, moveInside, place } = require('../../extension/lib/placement.js');
 
 const primary = { bounds: { left: 0, top: 0, width: 1920, height: 1080 }, workArea: { left: 0, top: 0, width: 1920, height: 1040 } };
 const leftOfPrimary = { bounds: { left: -1600, top: -200, width: 1600, height: 900 }, workArea: { left: -1600, top: -200, width: 1600, height: 860 } };
@@ -92,6 +92,22 @@ test('POS-2: snapping to the full height is not a resize, unless the popup alrea
     assert.equal(isResize({ width: 900, height: 900 }, { width: 960, height, state: 'normal' }, workArea), false);
   }
   assert.equal(isResize({ width: 900, height: 1040 }, { width: 700, height: 1040, state: 'normal' }, workArea), true);
+});
+
+test('POS-2: a size that a scaled display reports 1 px off is not a resize', () => {
+  const { workArea } = primary;
+  assert.equal(isResize({ width: 390, height: 844 }, { width: 391, height: 843, state: 'normal' }, workArea), false);
+  assert.equal(isResize({ width: 390, height: 844 }, { width: 392, height: 844, state: 'normal' }, workArea), true);
+});
+
+test('ACT-5: half screen is the half that the popup is in, and the right one for a popup in the middle', () => {
+  const { workArea } = leftOfPrimary;
+  const half = { top: -200, width: 800, height: 860 };
+  assert.deepEqual(halfOf(workArea, { left: -1500, width: 400 }), { left: -1600, ...half });
+  assert.deepEqual(halfOf(workArea, { left: -600, width: 400 }), { left: -800, ...half });
+  assert.deepEqual(halfOf(workArea, { left: -1000, width: 400 }), { left: -800, ...half });
+  // A width that is odd leaves nothing outside.
+  assert.deepEqual(halfOf({ left: 0, top: 0, width: 1367, height: 768 }, { left: 900, width: 400 }), { left: 684, top: 0, width: 683, height: 768 });
 });
 
 test('ACT-3, POS-1: a remembered place is moved inside the work area, and shrunk if it is larger', () => {

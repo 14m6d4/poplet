@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { readSettings } = require('../../extension/lib/settings.js');
+const { parseSettings, readSettings } = require('../../extension/lib/settings.js');
 
 test('SET-1: an empty store gives the documented defaults', () => {
   const settings = readSettings({});
@@ -29,10 +29,10 @@ test('SET-1: an invalid value falls back to the default', () => {
 
 test('SET-1: whichever setting is invalid, only that one falls back', () => {
   const stored = {
-    modifierClick: false, modifier: 'alt', drag: false, dragDistance: 80, doubleTap: true, longPress: true, longPressMs: 900,
-    blockedSites: ['a.test'], duplicatePage: true, promoteOnMaximize: false,
+    modifierClick: false, modifier: 'alt', drag: false, dragDistance: 80, doubleTap: true, longPress: true, longPressMs: 900, pinnedTabLinks: true,
+    blockedSites: ['a.test'], stripTracking: true, duplicatePage: true, promoteOnMaximize: false,
     hotkeyToggle: 'Ctrl+1', hotkeySearch: 'Ctrl+2', hotkeyPin: 'F2', hotkeyReopen: '',
-    engines: [{ name: 'A', url: 'https://a.test/%s' }], contextMenu: false, toolbarIcon: 'page',
+    engines: [{ name: 'A', url: 'https://a.test/%s' }], contextMenu: false, incognitoItem: true, toolbarIcon: 'page',
     position: 'pointer', rememberSize: 'one', defaultWidth: 640, defaultHeight: 480,
     dim: false, dimAmount: 50, autoClose: false, keepAudible: false, closeOnEsc: false,
   };
@@ -105,4 +105,18 @@ test('KEY-1, SET-1: a stored value that is not a hotkey falls back to the defaul
 test('KEY-1, ACT-2, ACT-3: the documented hotkeys of pin and reopen', () => {
   const { hotkeyPin, hotkeyReopen } = readSettings({});
   assert.deepEqual({ hotkeyPin, hotkeyReopen }, { hotkeyPin: 'Alt+K', hotkeyReopen: 'Alt+Z' });
+});
+
+test('SET-4: an exported file gives the same settings back', () => {
+  const settings = { ...readSettings({}), dim: false, engines: [], blockedSites: ['a.test'], hotkeyPin: '' };
+  assert.deepEqual(parseSettings(JSON.stringify(settings)), { values: settings, invalid: [] });
+});
+
+test('SET-4: a file gives only settings with a valid value, and the names of the others it has', () => {
+  const text = JSON.stringify({ dim: false, dimAmount: 101, modifier: 'hyper', siteSizes: {}, unknown: 1 });
+  assert.deepEqual(parseSettings(text), { values: { dim: false }, invalid: ['modifier', 'dimAmount'] });
+});
+
+test('SET-4: other files are not settings', () => {
+  for (const text of ['', 'dim', '{"dim": false', 'null', '5', '"dim"', '[]', '{}', '{"unknown": 1}']) assert.equal(parseSettings(text), undefined, text);
 });

@@ -22,4 +22,10 @@ function startsHotkey(settings, key) {
   return Boolean(modifier) && Object.keys(settings).some((name) => name.startsWith('hotkey') && settings[name].split('+').includes(modifier));
 }
 
-if (typeof module === 'object') module.exports = { hotkeyOf, actionOf, startsHotkey };
+// A hotkey that two actions have, or undefined.
+function sharedHotkey(settings) {
+  const hotkeys = Object.keys(settings).filter((name) => name.startsWith('hotkey')).map((name) => settings[name]).filter(Boolean);
+  return hotkeys.find((hotkey, index) => hotkeys.indexOf(hotkey) !== index);
+}
+
+if (typeof module === 'object') module.exports = { hotkeyOf, actionOf, sharedHotkey, startsHotkey };

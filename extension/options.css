@@ -140,6 +140,14 @@ select {
   width: 16rem;
 }
 
+input[type="file"] {
+  min-width: 0;
+}
+
+::file-selector-button {
+  font: inherit;
+}
+
 input[type="number"] {
   width: 7rem;
 }

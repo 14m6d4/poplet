@@ -1,4 +1,4 @@
-const { test, expect, windows, popups, workArea } = require('./fixtures.js');
+const { test, expect, windows, popups, workArea, clickMenu, popupIds } = require('./fixtures.js');
 
 test.beforeEach(async ({ page, site, worker }) => {
   await page.goto(`${site}/links.html`);
@@ -137,6 +137,60 @@ test('CLOSE-4: the size of a foreign popup is not remembered', async ({ page, si
   await change(worker, foreign, { width: 700, height: 400 });
   await page.waitForTimeout(1000);
   expect(await siteSizes(worker)).toEqual({});
+});
+
+const saveSize = (worker, sizes) => worker.evaluate((siteSizes) => chrome.storage.local.set({ siteSizes }), sizes);
+const recorded = (worker, { id }) => expect.poll(() => popupIds(worker)).toContain(id);
+
+test('ACT-5: the presets of the context menu give a popup its size, inside the work area', async ({ page, worker }) => {
+  const area = await workArea(worker);
+  const popup = await open(page, worker);
+  await recorded(worker, popup);
+  await change(worker, popup, { left: area.left + area.width - 1200, top: area.top + 180 });
+  await clickMenu(worker, 'size-half', popup.id);
+  const half = Math.floor(area.width / 2);
+  await expect.poll(() => popups(worker)).toMatchObject([{ left: area.left + area.width - half, top: area.top, width: half, height: area.height }]);
+  await clickMenu(worker, 'size-mobile', popup.id);
+  await expect.poll(() => popups(worker)).toMatchObject([{ left: area.left + area.width - half, top: area.top, width: 390, height: 844 }]);
+  await clickMenu(worker, 'size-default', popup.id);
+  await expect.poll(() => popups(worker)).toMatchObject([{ left: area.left + area.width - 1200, top: area.top, width: 1200, height: 900 }]);
+});
+
+test('ACT-5, POS-2: per site, mobile is remembered, half screen is not and default forgets the size of the site', async ({ page, worker }) => {
+  await saveSize(worker, { 'other.test': { width: 500, height: 500 } });
+  const popup = await open(page, worker);
+  await recorded(worker, popup);
+  await clickMenu(worker, 'size-mobile', popup.id);
+  const both = { 'other.test': { width: 500, height: 500 }, localhost: { width: 390, height: 844 } };
+  await expect.poll(() => siteSizes(worker)).toEqual(both);
+  await clickMenu(worker, 'size-half', popup.id);
+  await page.waitForTimeout(1000);
+  expect(await siteSizes(worker)).toEqual(both);
+  await clickMenu(worker, 'size-default', popup.id);
+  await expect.poll(() => popups(worker)).toMatchObject([{ width: 1200, height: 900 }]);
+  await page.waitForTimeout(1000);
+  expect(await siteSizes(worker)).toEqual({ 'other.test': { width: 500, height: 500 } });
+});
+
+test('ACT-5, POS-2: with one size, a preset leaves the default size alone, and a resize by hand after it does not', async ({ page, worker }) => {
+  await worker.evaluate(() => chrome.storage.sync.set({ rememberSize: 'one' }));
+  const popup = await open(page, worker);
+  await recorded(worker, popup);
+  for (const preset of ['mobile', 'half', 'default', 'mobile']) {
+    await clickMenu(worker, `size-${preset}`, popup.id);
+    await page.waitForTimeout(700);
+    expect(await synced(worker), preset).toEqual({ rememberSize: 'one' });
+  }
+  expect(await siteSizes(worker)).toEqual({});
+  await change(worker, popup, { width: 700, height: 500 });
+  await expect.poll(() => synced(worker)).toEqual({ rememberSize: 'one', defaultWidth: 700, defaultHeight: 500 });
+});
+
+test('ACT-5, CLOSE-4: a preset does nothing to a foreign popup', async ({ site, worker }) => {
+  const foreign = await worker.evaluate((url) => chrome.windows.create({ url, type: 'popup', width: 500, height: 500 }), `${site}/target`);
+  await clickMenu(worker, 'size-mobile', foreign.id);
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  expect(await popups(worker)).toMatchObject([{ width: 500, height: 500 }]);
 });
 
 test('POS-2: per-site sizes are not saved from incognito', async ({ clickInIncognito, options }) => {

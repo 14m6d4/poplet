@@ -1,6 +1,6 @@
-# Poplet v1: product requirements
+# Poplet: product requirements
 
-Status: approved for implementation, 2026-12-24.
+Status: approved for implementation, 2026-12-24. Version 2 added on 2026-12-28.
 
 This file is the source of truth for what Poplet does. Terms are defined in [`GLOSSARY.md`](../GLOSSARY.md). Decisions with a non-obvious reason are in [`docs/adr/`](./adr/). If the code and this file disagree, fix one of them in the same change.
 
@@ -29,6 +29,7 @@ Each requirement has an ID. Tickets, tests and commits refer to it.
 | Drag and drop (50 px, adjustable) | on | link, image, selected text |
 | Double-tap the modifier while hovering | off | link, image, selected text |
 | Long press, left button (600 ms, adjustable) | off | link, image |
+| Click in a pinned tab | off | link to another site |
 | Toolbar icon | opens options | page, or a search for the selected text, when set to |
 
 - An off trigger changes nothing on the page: the browser's and the site's own behaviour is intact.
@@ -63,6 +64,20 @@ Each requirement has an ID. Tickets, tests and commits refer to it.
 - Middle click, Ctrl+click and the browser's own "Open link in new tab" still open a tab in the normal window, unless that click is the configured trigger.
 - After such a background tab, or a tab that closes at once, the focus goes back to the popup, also when it is pinned or auto-close is off. When the browser had to open a new normal window for the tab, that window keeps the focus.
 
+**OPEN-5 Tracking parameters.** Option, default off: a link or an image that a trigger opens loses the parameters that only track, such as `utm_source`, `fbclid` and `gclid`. The rest of its address stays exactly as written. The list is fixed. Searches, links followed inside a popup and reopened popups are left alone.
+
+**OPEN-6 Incognito popup.** Option, default off: the context menu of a link also offers "Open in incognito popup". It is an option because a second item puts the items of Poplet in a submenu. An incognito window does not offer it.
+
+- The browser has to allow Poplet in incognito first. Until then the item opens nothing, and the toolbar icon says what to do: the browser would open a window that Poplet cannot close or pin.
+- Such a popup is a link popup like any other. It dims its source page and closes by auto-close.
+
+**OPEN-7 Pinned tabs.** Option, default off: in a tab that is pinned in the browser, a plain click on an outside link opens a popup, so that the pinned page stays where it is.
+
+- A link is outside when its hostname differs from that of the page, not counting a leading `www.`. In an iframe it has to differ from the hostname of the iframe and of every page around it.
+- Enter on the link counts as a click.
+- A bare image, a `download` link, a link that is being edited and a button or other control inside a link are left to the page.
+- A page that has only just loaded can miss the first click, because it first has to be told that its tab is pinned.
+
 **ENG-1 Engines.** An editable, ordered list of engines, each a name and a URL containing `%s`.
 
 - Defaults: Google (`https://www.google.com/search?q=%s`), Google Translate (`https://translate.google.com/?sl=auto&text=%s&op=translate`).
@@ -86,7 +101,7 @@ Each requirement has an ID. Tickets, tests and commits refer to it.
 - `Per site` (default): resizing a popup saves the size for the hostname it is showing. A hostname with no saved size uses the default size.
 - `One size`: resizing any popup replaces the default size.
 - `Off`: resizing saves nothing.
-- Maximizing, minimizing or snapping to the full height of the work area is not a resize. A popup that already had the full height can still get a new width.
+- Maximizing, minimizing, snapping to the full height of the work area or a size preset (ACT-5) is not a resize. A popup that already had the full height can still get a new width.
 - Per-site sizes stay on the device, are never saved from incognito, and can be cleared with one button.
 
 ### Closing
@@ -107,7 +122,7 @@ Auto-close as a whole is an option, default on. Focus events caused by opening a
 
 ### Popup actions
 
-**ACT-1 Promote.** Turns a popup into a normal tab, keeping page state. Available by the toggle hotkey, the popup's context menu, and maximizing the popup (option, default on). The tab goes to the source window if it is still open, otherwise the last focused normal window, otherwise a new window, and becomes active. An incognito tab only goes to incognito windows.
+**ACT-1 Promote.** Turns a popup into a normal tab, keeping page state. Available by the toggle hotkey, the popup's context menu, and maximizing the popup (option, default on). The tab goes to the source window if it is still open, otherwise the last focused normal window, otherwise a new window, and becomes active. An incognito tab only goes to incognito windows. A pinned tab that was turned into a page popup is pinned again.
 
 **ACT-2 Pin.** Toggles by hotkey or the popup's context menu. A pinned popup shows 📌 at the start of its window title, and keeps it when the page changes its title or navigates. A page without a title shows only 📌. Unpinning or promoting gives the page its own title back.
 
@@ -117,6 +132,14 @@ Auto-close as a whole is an option, default on. Focus events caused by opening a
 - A popup that was maximized or minimized comes back with the position and size it had before that. Every reopened popup is inside the work area of a connected display.
 
 **ACT-4 Dim.** The source page darkens from the click that opens its popup until the popup closes or the source window gets focus (option, default on, 20%). The dimming never blocks clicks. If the source page has moved to another window, the focus of that window ends it too.
+
+**ACT-5 Size presets.** The popup's context menu gives a popup one of three sizes, inside the work area of its display.
+
+- Mobile size: 390 × 844. With `Per site` it is saved for the hostname the popup is showing.
+- Half screen: the half of the work area that the centre of the popup is in, or the right half when it is in the middle. It is never saved.
+- Default size: the default size of POS-2. With `Per site` the hostname loses its saved size.
+- Mobile and default keep the top left corner of the popup where there is room.
+- With `One size` and `Off` a preset saves nothing. In incognito it never does.
 
 ### Hotkeys
 
@@ -137,9 +160,9 @@ Auto-close as a whole is an option, default on. Focus events caused by opening a
 
 ### Site rules and settings
 
-**SITE-1 Blocked sites.** A list of hostnames, each covering its subdomains. On a page of a blocked site, modifier+click, drag, double-tap and long press do nothing. The context menu and hotkeys still work. The rule looks at the page where the trigger happens, not at the link's destination. In an iframe, the site of the iframe and of every page around it counts.
+**SITE-1 Blocked sites.** A list of hostnames, each covering its subdomains. On a page of a blocked site, modifier+click, drag, double-tap, long press and a click in a pinned tab do nothing. The context menu and hotkeys still work. The rule looks at the page where the trigger happens, not at the link's destination. In an iframe, the site of the iframe and of every page around it counts.
 
-**SET-1 Options page.** One full page, opened from the toolbar icon by default, with Basic and Advanced groups. It holds the options named in this document and no others, about 20.
+**SET-1 Options page.** One full page, opened from the toolbar icon by default, with Basic and Advanced groups. It holds the options named in this document and no others, about 30.
 
 - Basic holds modifier+click, the context menu, the toolbar icon, hotkeys, closing, position and size, and engines. Advanced holds the rest.
 - A change applies to open tabs without reloading them.
@@ -150,12 +173,14 @@ Auto-close as a whole is an option, default on. Focus events caused by opening a
 
 **SET-3 Language.** Interface, repository and store listing are in English.
 
+**SET-4 Settings file.** The options page exports all settings to a JSON file and imports one. An import applies at once. A setting that the file misses, or has no valid value for, stays as it is, and the page names the second kind. A file without any setting, or one that would give two actions the same hotkey, changes nothing. Per-site sizes stay on the device (POS-2) and are not in the file.
+
 ## Implementation decisions
 
 - Plain JavaScript, no build step, no runtime dependencies. The `extension/` folder is what gets loaded unpacked and what gets zipped.
 - The service worker is stopped after about 30 seconds idle. Register every listener synchronously at the top level, and keep no state in globals: open popups and the closed list live in `storage.session`, settings in `storage.sync`, per-site sizes in `storage.local`. This class of bug is why the reference extension forgets sizes and stops reacting to maximize.
 - Read-modify-write on stored state is serialized, so two popups closing together do not lose an update.
-- A page in a popup that an extension opened matches `display-mode: standalone`; one in a tab or a site's own popup does not (tried in headless Chromium and Edge 159). Only pages that match ask the service worker whether they are in a Poplet popup.
+- A page in a popup that an extension opened matches `display-mode: standalone`; one in a tab or a site's own popup does not (tried in headless Chromium and Edge 159). Only pages that match ask the service worker whether they are in a Poplet popup. With OPEN-7 on every page asks, because a page cannot see that its tab is pinned.
 - Display bounds come from `chrome.system.display`, not from the page.
 - Reopen keeps its own list. `chrome.sessions` reports a closed popup as a normal window.
 - Placement, engine URL building, settings validation, site matching and hotkey matching are pure functions with no `chrome.*` calls, so they can be tested directly.
@@ -197,10 +222,6 @@ Test behaviour a user could see, not internals.
 ## Out of scope
 
 Firefox. The Chrome Web Store. AI features, reader mode, hover previews, in-page iframe previews, a custom image viewer, prefetching, telemetry. Always-on-top: extensions cannot set it.
-
-## Later (v2 candidates, do not build now)
-
-Size presets (mobile, half screen), stripping tracking parameters, opening a link in an incognito popup, opening links from pinned tabs as popups, exporting and importing settings.
 
 ## Release
 

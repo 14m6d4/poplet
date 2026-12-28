@@ -1,6 +1,8 @@
 // Whether this page is in one of Poplet's popups. The service worker decides and says so when the page
 // asks, when the popup gets on record and when the tab moves to another window.
 let inPopup = false;
+// Whether this page is in a tab that is pinned in the browser. Only known when the option of OPEN-7 asks for it.
+let isPinnedTab = false;
 
 // Chromium shows a page as standalone in a popup that an extension opened, but not in a normal window
 // or a site's own popup, so nearly every page can tell without waking the service worker.
@@ -11,7 +13,7 @@ function askIfInPopup() {
 }
 
 chrome.runtime.onMessage.addListener((message) => {
-  if (message.type === 'inPopup') inPopup = message.inPopup;
+  if (message.type === 'inPopup') ({ inPopup, isPinnedTab } = message);
 });
 popupDisplay.addEventListener('change', () => { if (popupDisplay.matches) askIfInPopup(); });
 // A page that comes back from the back/forward cache missed what was said in the meantime.
