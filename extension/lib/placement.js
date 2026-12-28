@@ -49,11 +49,19 @@ function moveInside(workArea, rect) {
   };
 }
 
-// True when a popup of the size before was given another size by hand. A new height that fills the
-// work area is a snap; a popup that already had that height can still get another width.
+// The half of the work area that the centre of this rectangle is in, the right one when it is in the middle.
+function halfOf(workArea, { left, width }) {
+  const half = Math.floor(workArea.width / 2);
+  const isLeft = left + width / 2 < workArea.left + workArea.width / 2;
+  return { left: isLeft ? workArea.left : workArea.left + workArea.width - half, top: workArea.top, width: half, height: workArea.height };
+}
+
+// True when a popup of the size before was given another size by hand. One px is not enough: with a scaled display
+// the browser can report a size it was given that far off. A new height that fills the work area is a snap; a popup
+// that already had that height can still get another width.
 function isResize(before, { width, height, state }, workArea) {
-  return state === 'normal' && (width !== before.width || height !== before.height)
+  return state === 'normal' && (Math.abs(width - before.width) > 1 || Math.abs(height - before.height) > 1)
     && (height < workArea.height || height === before.height);
 }
 
-if (typeof module === 'object') module.exports = { displayOf, isResize, moveInside, place };
+if (typeof module === 'object') module.exports = { displayOf, halfOf, isResize, moveInside, place };

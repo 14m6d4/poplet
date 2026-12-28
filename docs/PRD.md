@@ -1,6 +1,6 @@
-# Poplet v1: product requirements
+# Poplet: product requirements
 
-Status: approved for implementation, 2026-12-24.
+Status: approved for implementation, 2026-12-24. Version 2 added on 2026-12-28.
 
 This file is the source of truth for what Poplet does. Terms are defined in [`GLOSSARY.md`](../GLOSSARY.md). Decisions with a non-obvious reason are in [`docs/adr/`](./adr/). If the code and this file disagree, fix one of them in the same change.
 
@@ -86,7 +86,7 @@ Each requirement has an ID. Tickets, tests and commits refer to it.
 - `Per site` (default): resizing a popup saves the size for the hostname it is showing. A hostname with no saved size uses the default size.
 - `One size`: resizing any popup replaces the default size.
 - `Off`: resizing saves nothing.
-- Maximizing, minimizing or snapping to the full height of the work area is not a resize. A popup that already had the full height can still get a new width.
+- Maximizing, minimizing, snapping to the full height of the work area or a size preset (ACT-5) is not a resize. A popup that already had the full height can still get a new width.
 - Per-site sizes stay on the device, are never saved from incognito, and can be cleared with one button.
 
 ### Closing
@@ -117,6 +117,14 @@ Auto-close as a whole is an option, default on. Focus events caused by opening a
 - A popup that was maximized or minimized comes back with the position and size it had before that. Every reopened popup is inside the work area of a connected display.
 
 **ACT-4 Dim.** The source page darkens from the click that opens its popup until the popup closes or the source window gets focus (option, default on, 20%). The dimming never blocks clicks. If the source page has moved to another window, the focus of that window ends it too.
+
+**ACT-5 Size presets.** The popup's context menu gives a popup one of three sizes, inside the work area of its display.
+
+- Mobile size: 390 × 844. With `Per site` it is saved for the hostname the popup is showing.
+- Half screen: the half of the work area that the centre of the popup is in, or the right half when it is in the middle. It is never saved.
+- Default size: the default size of POS-2. With `Per site` the hostname loses its saved size.
+- Mobile and default keep the top left corner of the popup where there is room.
+- With `One size` and `Off` a preset saves nothing. In incognito it never does.
 
 ### Hotkeys
 
@@ -200,7 +208,7 @@ Firefox. The Chrome Web Store. AI features, reader mode, hover previews, in-page
 
 ## Later (v2 candidates, do not build now)
 
-Size presets (mobile, half screen), stripping tracking parameters, opening a link in an incognito popup, opening links from pinned tabs as popups, exporting and importing settings.
+Stripping tracking parameters, opening a link in an incognito popup, opening links from pinned tabs as popups, exporting and importing settings.
 
 ## Release
 

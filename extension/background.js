@@ -167,6 +167,7 @@ chrome.contextMenus.onClicked.addListener(async ({ menuItemId, linkUrl, srcUrl, 
   const tab = hasTab ? clickedTab : (await chrome.tabs.query({ active: true, lastFocusedWindow: true }))[0];
   if (menuItemId === 'promote') return promote(tab);
   if (menuItemId === 'pin') return togglePin(tab);
+  if (menuItemId.startsWith('size-')) return resize(tab, menuItemId.slice('size-'.length));
   // A page without content scripts has no pointer position to give, and the page around a PDF viewer an old one.
   const pointer = hasTab ? await menuPointer(tab.id, frameId) : undefined;
   if (menuItemId === 'openPage') return openPage(tab, pointer);
@@ -264,6 +265,9 @@ async function showForWindow(windowId) {
   const contexts = ['page', 'selection', 'link', 'editable', 'image', 'video', 'audio'];
   await offer({ id: 'promote', title: 'Move popup to a tab', contexts }, id in popups);
   await offer({ id: 'pin', title: popups[id]?.pinned ? 'Unpin popup' : 'Pin popup', contexts }, id in popups);
+  await offer({ id: 'size-mobile', title: 'Mobile size', contexts }, id in popups);
+  await offer({ id: 'size-half', title: 'Half screen', contexts }, id in popups);
+  await offer({ id: 'size-default', title: 'Default size', contexts }, id in popups);
 }
 
 // ENG-1: an item that does not fit is taken out, not hidden. The browser counts hidden items too when it
@@ -377,6 +381,26 @@ async function search(text, sourceTab, index = 0, pointer) {
 async function togglePin({ id, windowId }) {
   await updatePopup(windowId, ({ pinned }) => ({ pinned: !pinned }));
   await tellIfInPopup(id);
+}
+
+// ACT-5: gives a popup one of the preset sizes: 'mobile', 'half' or 'default'.
+async function resize({ windowId, url }, preset) {
+  if (!(windowId in await getPopups())) return;
+  const [window, displays, settings] = await Promise.all([chrome.windows.get(windowId), chrome.system.display.getInfo(), loadSettings()]);
+  const { workArea } = displayOf(displays, window);
+  const size = {
+    mobile: { width: 390, height: 844 },
+    default: { width: settings.defaultWidth, height: settings.defaultHeight },
+  }[preset];
+  const bounds = size ? moveInside(workArea, { left: window.left, top: window.top, ...size }) : halfOf(workArea, window);
+  // On record first, so that rememberSize() does not take it for a resize by hand.
+  await updatePopup(windowId, () => ({ width: bounds.width, height: bounds.height }));
+  await chrome.windows.update(windowId, { state: 'normal', ...bounds });
+
+  const hostname = hostnameOf(url);
+  if (!size || settings.rememberSize !== 'site' || window.incognito || !hostname) return;
+  await updateStored(chrome.storage.local, 'siteSizes', {}, ({ [hostname]: before, ...others }) => (
+    preset === 'default' ? others : { ...others, [hostname]: size }));
 }
 
 // Turns a tab of a normal window into a page popup.

@@ -19,7 +19,7 @@ Open links, images, searches and pages in a popup window, without leaving the pa
 
 **Good to know**
 
-- Links in a popup stay in it. A popup that you resize keeps that size for its site.
+- Links in a popup stay in it. A popup that you resize keeps that size for its site, and its context menu has a mobile, a half screen and the default size.
 - One options page, opened with the toolbar icon, changes or turns off the triggers, hotkeys, closing rules, position, size and dimming. It also has the sites where the mouse triggers and the double-tap do nothing.
 - Hotkeys and mouse triggers do not work on browser pages and in extension stores. The toolbar icon can be set to turn those pages into popups.
 - No tracking, no accounts, no network requests of its own.

@@ -16,6 +16,8 @@ function itemsThere(worker, ids = ['openPage', 'promote', 'pin', 'openTarget', '
 // The items that depend on the window in front, out of what the browser has.
 const pageItems = (worker) => itemsThere(worker, ['openPage', 'promote', 'pin']);
 
+const sizes = ['Mobile size', 'Half screen', 'Default size'];
+
 // No API tells what the items are, so the service worker keeps what it creates. Call this again after
 // a stop of the worker.
 async function watchItems(worker) {
@@ -282,7 +284,7 @@ test('ENG-1, OPEN-1: selected text, a link and an image each have one item at th
   const [source] = await windows(worker);
   const { id } = await openLinkPopup(page, worker, `${site}/target`);
   await focusWindow(worker, id);
-  await expect.poll(() => itemsFor(worker, 'page')).toEqual(['Move popup to a tab', 'Pin popup']);
+  await expect.poll(() => itemsFor(worker, 'page')).toEqual(['Move popup to a tab', 'Pin popup', ...sizes]);
   await focusWindow(worker, source.id);
   // Until auto-close is done, headless Chromium names the popup as the last focused window.
   await expect.poll(() => popupIds(worker)).toEqual([]);
@@ -322,7 +324,7 @@ test('OPEN-1, ACT-2: a menu that is off stays off when a popup is pinned, and is
   await watchItems(worker);
   const { popup, id } = await openLinkPopup(page, worker, `${site}/one`);
   await focusWindow(worker, id);
-  await expect.poll(() => itemsFor(worker, 'page')).toEqual(['Move popup to a tab', 'Pin popup']);
+  await expect.poll(() => itemsFor(worker, 'page')).toEqual(['Move popup to a tab', 'Pin popup', ...sizes]);
   await worker.evaluate(() => chrome.storage.sync.set({ contextMenu: false }));
   await expect.poll(() => itemsThere(worker)).toEqual([]);
   await popup.keyboard.press('Alt+K');
@@ -331,7 +333,7 @@ test('OPEN-1, ACT-2: a menu that is off stays off when a popup is pinned, and is
   expect(await itemsThere(worker)).toEqual([]);
 
   await worker.evaluate(() => chrome.storage.sync.set({ contextMenu: true }));
-  await expect.poll(() => itemsFor(worker, 'page')).toEqual(['Move popup to a tab', 'Unpin popup']);
+  await expect.poll(() => itemsFor(worker, 'page')).toEqual(['Move popup to a tab', 'Unpin popup', ...sizes]);
 });
 
 test('ACT-2: the context menu pins a popup from inside a PDF viewer, where a click has no tab', async ({ page, site, worker }) => {
