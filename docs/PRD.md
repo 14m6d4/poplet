@@ -65,6 +65,11 @@ Each requirement has an ID. Tickets, tests and commits refer to it.
 
 **OPEN-5 Tracking parameters.** Option, default off: a link or an image that a trigger opens loses the parameters that only track, such as `utm_source`, `fbclid` and `gclid`. The rest of its address stays exactly as written. The list is fixed. Searches, links followed inside a popup and reopened popups are left alone.
 
+**OPEN-6 Incognito popup.** Option, default off: the context menu of a link also offers "Open in incognito popup". It is an option because a second item puts the items of Poplet in a submenu. An incognito window does not offer it.
+
+- The browser has to allow Poplet in incognito first. Until then the item opens nothing, and the toolbar icon says what to do: the browser would open a window that Poplet cannot close or pin.
+- Such a popup is a link popup like any other. It dims its source page and closes by auto-close.
+
 **ENG-1 Engines.** An editable, ordered list of engines, each a name and a URL containing `%s`.
 
 - Defaults: Google (`https://www.google.com/search?q=%s`), Google Translate (`https://translate.google.com/?sl=auto&text=%s&op=translate`).
@@ -210,7 +215,7 @@ Firefox. The Chrome Web Store. AI features, reader mode, hover previews, in-page
 
 ## Later (v2 candidates, do not build now)
 
-Opening a link in an incognito popup, opening links from pinned tabs as popups, exporting and importing settings.
+Opening links from pinned tabs as popups, exporting and importing settings.
 
 ## Release
 

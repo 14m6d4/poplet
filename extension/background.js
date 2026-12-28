@@ -178,6 +178,12 @@ chrome.contextMenus.onClicked.addListener(async ({ menuItemId, linkUrl, srcUrl, 
     if (isWebUrl(url)) openLink(url, tab, pointer);
     await showProblem(tab.id, isWebUrl(url) ? '' : 'The link of this image is not a web address, so it cannot open in a popup.');
   }
+  if (menuItemId === 'openIncognito') {
+    // Without this the browser still opens a window, but keeps from Poplet which one, so that nothing could close it.
+    const isAllowed = await chrome.extension.isAllowedIncognitoAccess();
+    if (isAllowed) openLink(url, { ...tab, incognito: true }, pointer);
+    await showProblem(tab.id, isAllowed ? '' : 'To open links in incognito popups, allow Poplet in incognito (InPrivate) on the extensions page of the browser.');
+  }
   if (menuItemId.startsWith('engine-')) search(selectionText, tab, Number(menuItemId.slice('engine-'.length)), pointer);
 });
 
@@ -216,8 +222,8 @@ async function showProblem(tabId, problem) {
 // after a restart. It has no event before the menu opens, so the items follow the focused window.
 chrome.runtime.onInstalled.addListener(() => buildMenu());
 chrome.runtime.onStartup.addListener(() => buildMenu());
-chrome.storage.sync.onChanged.addListener(({ contextMenu, engines }) => {
-  if (contextMenu || engines) buildMenu();
+chrome.storage.sync.onChanged.addListener(({ contextMenu, incognitoItem, engines }) => {
+  if (contextMenu || incognitoItem || engines) buildMenu();
 });
 chrome.windows.onFocusChanged.addListener((windowId) => {
   if (windowId === chrome.windows.WINDOW_ID_NONE) return;
@@ -228,6 +234,8 @@ chrome.windows.onFocusChanged.addListener((windowId) => {
 chrome.storage.session.onChanged.addListener(({ popups }) => {
   if (popups) updateMenu();
 });
+
+const WEB_PAGES = ['http://*/*', 'https://*/*'];
 
 // Makes the items that the options ask for. In one queue with their updates, so that no item is made
 // twice and the last build wins.
@@ -240,7 +248,7 @@ function buildMenu() {
       id: 'openTarget',
       title: 'Open in popup',
       contexts: ['link', 'image'],
-      targetUrlPatterns: ['http://*/*', 'https://*/*'],
+      targetUrlPatterns: WEB_PAGES,
     });
     // ENG-1: one engine is one item, several are a submenu.
     const parentId = engines.length > 1 ? 'search' : undefined;
@@ -258,9 +266,12 @@ function updateMenu(windowId) {
 }
 
 async function showForWindow(windowId) {
-  if (!(await loadSettings()).contextMenu) return;
-  const { id, type } = await (windowId ? chrome.windows.get(windowId) : chrome.windows.getLastFocused());
+  const { contextMenu, incognitoItem } = await loadSettings();
+  if (!contextMenu) return;
+  const { id, type, incognito } = await (windowId ? chrome.windows.get(windowId) : chrome.windows.getLastFocused());
   const popups = await getPopups();
+  // OPEN-2: from an incognito window every popup is incognito.
+  await offer({ id: 'openIncognito', title: 'Open in incognito popup', contexts: ['link'], targetUrlPatterns: WEB_PAGES }, incognitoItem && !incognito);
   await offer({ id: 'openPage', title: 'Open page in popup', contexts: ['page'] }, type === 'normal');
   const contexts = ['page', 'selection', 'link', 'editable', 'image', 'video', 'audio'];
   await offer({ id: 'promote', title: 'Move popup to a tab', contexts }, id in popups);

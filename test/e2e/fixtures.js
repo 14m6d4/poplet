@@ -143,9 +143,8 @@ const test = base.extend({
     await use(options);
   },
 
-  // Allows Poplet in incognito, opens links.html there and Shift+clicks its link. The worker of the
-  // test is gone after that: use the options page in its place.
-  clickInIncognito: async ({ context, page, options, worker, site }, use) => {
+  // Allows Poplet in incognito. The worker of the test is gone after that: use the options page in its place.
+  allowIncognito: async ({ page, options, worker }, use) => {
     await use(async () => {
       // Allowing incognito restarts the extension, so call chrome.* from its options page afterwards.
       // Without developer mode the restart would leave an unpacked extension disabled.
@@ -157,6 +156,13 @@ const test = base.extend({
       }, new URL(worker.url()).host);
       await page.goto('about:blank');
       await expect(async () => { await options.goto(optionsUrl); }).toPass();
+    });
+  },
+
+  // Allows Poplet in incognito, opens links.html there and Shift+clicks its link.
+  clickInIncognito: async ({ allowIncognito, context, options, site }, use) => {
+    await use(async () => {
+      await allowIncognito();
       await options.evaluate((url) => chrome.windows.create({ incognito: true, url }), `${site}/links.html`);
 
       // Playwright does not attach to incognito windows, so click through the protocol.

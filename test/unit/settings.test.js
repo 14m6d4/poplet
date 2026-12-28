@@ -32,7 +32,7 @@ test('SET-1: whichever setting is invalid, only that one falls back', () => {
     modifierClick: false, modifier: 'alt', drag: false, dragDistance: 80, doubleTap: true, longPress: true, longPressMs: 900,
     blockedSites: ['a.test'], stripTracking: true, duplicatePage: true, promoteOnMaximize: false,
     hotkeyToggle: 'Ctrl+1', hotkeySearch: 'Ctrl+2', hotkeyPin: 'F2', hotkeyReopen: '',
-    engines: [{ name: 'A', url: 'https://a.test/%s' }], contextMenu: false, toolbarIcon: 'page',
+    engines: [{ name: 'A', url: 'https://a.test/%s' }], contextMenu: false, incognitoItem: true, toolbarIcon: 'page',
     position: 'pointer', rememberSize: 'one', defaultWidth: 640, defaultHeight: 480,
     dim: false, dimAmount: 50, autoClose: false, keepAudible: false, closeOnEsc: false,
   };

@@ -44,6 +44,7 @@ const SETTINGS = {
     isValid: isEngineList,
   },
   contextMenu: { fallback: true, isValid: isBoolean },
+  incognitoItem: { fallback: false, isValid: isBoolean },
   toolbarIcon: { fallback: 'options', isValid: isOneOf('options', 'page', 'search') },
   position: {
     fallback: 'centre',
