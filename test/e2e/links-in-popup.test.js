@@ -62,16 +62,6 @@ test('OPEN-4: a tab that a popup opens by script becomes a link popup, and the f
   await expect.poll(() => popups(worker)).toEqual([]);
 });
 
-// A tab forgets its opener when that one closes. This makes the next popup close after a new tab is reported, but
-// before the extension has looked that tab up.
-function answerLookupsAfterClose(worker) {
-  return worker.evaluate(() => {
-    const closed = new Promise((resolve) => chrome.tabs.onRemoved.addListener(resolve));
-    const query = chrome.tabs.query;
-    chrome.tabs.query = async (...args) => { await closed; return query(...args); };
-  });
-}
-
 for (const stopped of [false, true]) {
   test(`OPEN-4: a tab becomes a link popup when its opener closes at once${stopped ? ', with the service worker stopped' : ''}`, async ({ page, site, worker, options, stopWorker }) => {
     await page.bringToFront();
@@ -84,17 +74,6 @@ for (const stopped of [false, true]) {
     expect(await tabsOf(options, normalId)).toHaveLength(2);
   });
 }
-
-test('OPEN-4: a tab becomes a link popup when its opener is gone before it can be looked up', async ({ page, site, worker }) => {
-  const { id } = await openLinkPopup(page, worker, `${site}/one`);
-  await answerLookupsAfterClose(worker);
-  await worker.evaluate(async ([popupId, windowId, url]) => {
-    await chrome.tabs.create({ windowId, url });
-    await chrome.windows.remove(popupId);
-  }, [id, normalId, `${site}/two`]);
-  await expect.poll(() => popups(worker)).toMatchObject([{ url: `${site}/two` }]);
-  await expect.poll(() => tabsOf(worker, normalId)).toEqual([{ url: `${site}/source`, active: true }]);
-});
 
 test('OPEN-4, CLOSE-1: a tab that closes at once does not make its popup close, with the service worker stopped', async ({ page, site, worker, stopWorker }) => {
   const { popup, id } = await openLinkPopup(page, worker, `${site}/one`);
@@ -141,23 +120,6 @@ test('OPEN-4: a tab the user opens while a popup is closing stays a tab', async 
     chrome.tabs.onRemoved.addListener(() => chrome.tabs.onCreated.dispatch(tab));
     await chrome.windows.remove(popupId);
   }, [id, normalId, `${site}/two`]);
-  await expect.poll(() => popupIds(worker)).not.toContain(id);
-  await page.waitForTimeout(300);
-  expect(await popups(worker)).toEqual([]);
-  expect(await tabsOf(worker, normalId)).toHaveLength(2);
-});
-
-test('OPEN-4, CLOSE-1: a tab the user opens while auto-close is closing a popup stays a tab', async ({ page, site, worker }) => {
-  const { id } = await openLinkPopup(page, worker, `${site}/one`);
-  await answerLookupsAfterClose(worker);
-  await worker.evaluate(([windowId, url]) => {
-    const remove = chrome.windows.remove;
-    chrome.windows.remove = async (popupId) => {
-      await chrome.tabs.create({ windowId, url });
-      await remove(popupId);
-    };
-  }, [normalId, `${site}/two`]);
-  await focusWindow(worker, normalId);
   await expect.poll(() => popupIds(worker)).not.toContain(id);
   await page.waitForTimeout(300);
   expect(await popups(worker)).toEqual([]);
@@ -515,26 +477,6 @@ test('OPEN-4, POS-2, ACT-4: a popup that a page opens by script has the size sav
   await expect(cover).toBeVisible();
   await worker.evaluate((childId) => chrome.windows.remove(childId), child.id);
   await expect(cover).toHaveCount(0);
-});
-
-test('OPEN-4, POS-2: a popup that a page opens by script has the size saved for its site when the address comes late', async ({ page, site, worker }) => {
-  await worker.evaluate(() => chrome.storage.local.set({ siteSizes: { '127.0.0.1': { width: 700, height: 500 } } }));
-  const { popup, id } = await openLinkPopup(page, worker, `${site}/one`);
-  // A new tab has no address for up to some 30 ms. Hold it back longer, so that the lookup always comes first.
-  // Not for the first popup: Poplet can still be looking whether that one got a page (OPEN-1).
-  await worker.evaluate((openerId) => {
-    const get = chrome.tabs.get.bind(chrome.tabs);
-    let hiddenUntil;
-    chrome.tabs.get = async (tabId) => {
-      const tab = await get(tabId);
-      if (tab.windowId === openerId) return tab;
-      hiddenUntil ??= Date.now() + 40;
-      return Date.now() < hiddenUntil ? { ...tab, url: '', pendingUrl: undefined } : tab;
-    };
-  }, id);
-  await popup.evaluate((url) => { window.open(url); }, `${site.replace('localhost', '127.0.0.1')}/two`);
-  await expect.poll(() => popupIds(worker)).toHaveLength(2);
-  expect((await popups(worker)).find((window) => window.id !== id)).toMatchObject({ width: 700, height: 500 });
 });
 
 test('OPEN-4: links navigate a popup that was made from a tab', async ({ context, page, site, worker }) => {

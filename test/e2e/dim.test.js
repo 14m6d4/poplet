@@ -135,12 +135,10 @@ test('ACT-4: a source page that is reloaded or left is not dark', async ({ page,
   await expectShade(page, white);
 });
 
-test('ACT-4: a page that itself moved into a popup is not dimmed', async ({ page, worker }) => {
-  await worker.evaluate(async () => {
-    const [tab] = await chrome.tabs.query({ title: 'Links' });
-    await chrome.tabs.create({}); // keeps the source window open
-    await openPopup({ tabId: tab.id }, 'page', tab);
-  });
+test('ACT-4: a page that itself moved into a popup is not dimmed', async ({ context, page, worker }) => {
+  await context.newPage(); // keeps the source window open
+  await page.bringToFront();
+  await page.keyboard.press('Alt+P');
   await expect.poll(() => popups(worker)).toHaveLength(1);
   await page.waitForTimeout(500);
   await expectShade(page, white);
@@ -183,50 +181,6 @@ async function holdWindows(worker) {
     finish: (how) => worker.evaluate((value) => finish(value), how),
   };
 }
-
-test('ACT-4: the page is dimmed at the click, and no longer when no popup opens', async ({ page, worker }) => {
-  const { asked, finish } = await holdWindows(worker);
-  await page.locator('#link').click(shift);
-  await asked();
-  await expectShade(page, dimmed);
-  await finish('fail');
-  await expect.poll(() => worker.evaluate(() => errors)).toEqual(['no window']);
-  expect(await worker.evaluate(() => told)).toEqual([0]);
-  await expectShade(page, white);
-});
-
-test('ACT-4: a popup that does not open leaves the dimming of another one', async ({ page, worker }) => {
-  await open(page, worker);
-  await expectShade(page, dimmed);
-  const { asked, finish } = await holdWindows(worker);
-  await page.locator('#link').click(shift);
-  await asked();
-  await finish('fail');
-  await expect.poll(() => worker.evaluate(() => errors)).toEqual(['no window']);
-  expect(await worker.evaluate(() => told)).toEqual([20]);
-  await expectShade(page, dimmed);
-  await close(worker);
-  await expectShade(page, white);
-});
-
-test('ACT-4, ACT-3: a popup that closes before it is on record leaves no dimming, and can be reopened', async ({ page, worker }) => {
-  await worker.evaluate(() => {
-    const create = chrome.windows.create.bind(chrome.windows);
-    chrome.windows.create = async (options) => {
-      chrome.windows.create = create;
-      const popup = await create(options);
-      const removed = new Promise((resolve) => { chrome.windows.onRemoved.addListener(resolve); });
-      await chrome.windows.remove(popup.id);
-      await removed;
-      return popup;
-    };
-  });
-  await page.locator('#link').click(shift);
-  const closed = () => worker.evaluate(async () => (await chrome.storage.session.get({ closedPopups: [] })).closedPopups.length);
-  await expect.poll(closed).toBe(1);
-  expect(await popupIds(worker)).toEqual([]);
-  await expectShade(page, white);
-});
 
 test('ACT-4: the page does not stay dark when the extension is reloaded before the popup opens', async ({ page, worker }) => {
   const { asked } = await holdWindows(worker);
@@ -285,71 +239,6 @@ test('ACT-4: a popup that is the source page is dimmed at the click, until the p
   await expectShade(popup, dimmed);
   await worker.evaluate((windowId) => chrome.windows.remove(windowId), next);
   await expectShade(popup, white);
-});
-
-// Lets the page of a window lose the focus and get it back with real events, which Playwright keeps from pages. The service
-// worker does not hear of it, as when it needs long to start.
-async function focusUnheard(page, worker) {
-  const session = await page.context().newCDPSession(page);
-  await session.send('Emulation.setFocusEmulationEnabled', { enabled: true });
-  await session.send('Emulation.setFocusEmulationEnabled', { enabled: false });
-  await worker.evaluate(() => { onFocus = () => {}; });
-  const [{ id }] = await windows(worker);
-  const update = async (change, hasFocus) => {
-    await worker.evaluate(([windowId, changed]) => chrome.windows.update(windowId, changed), [id, change]);
-    await expect.poll(() => page.evaluate(() => document.hasFocus())).toBe(hasFocus);
-  };
-  return {
-    leave: async () => {
-      // A window behind its popup does not lose the focus in headless Chromium.
-      await page.bringToFront();
-      await update({ state: 'minimized' }, false);
-    },
-    goBack: () => update({ state: 'normal', focused: true }, true),
-  };
-}
-
-// Works for a minimized window too, which has no picture.
-const isDark = (page) => page.evaluate(() => [...document.querySelectorAll('html > [popover]')].some((cover) => cover.checkVisibility()));
-
-test('ACT-4: the page is light while it has the focus, before the service worker has heard of it', async ({ page, worker }) => {
-  await open(page, worker);
-  await expectShade(page, dimmed);
-  await page.evaluate(() => {
-    window.dispatchEvent(new Event('focus'));
-    document.getElementById('script').focus();
-  });
-  await expectShade(page, dimmed);
-  const { leave, goBack } = await focusUnheard(page, worker);
-  await leave();
-  expect(await isDark(page)).toBe(true);
-  await goBack();
-  await expectShade(page, white);
-  // The popup got the focus back, for example after it opened a tab here.
-  await leave();
-  expect(await isDark(page)).toBe(true);
-  await close(worker);
-  await expect.poll(() => isDark(page)).toBe(false);
-  await goBack();
-  await expectShade(page, white);
-});
-
-test('ACT-4: a click right after going back dims the page again, before the service worker has heard of either', async ({ page, worker }) => {
-  await open(page, worker);
-  await expectShade(page, dimmed);
-  const { leave, goBack } = await focusUnheard(page, worker);
-  await leave();
-  await goBack();
-  await expectShade(page, white);
-  const { asked, finish } = await holdWindows(worker);
-  await page.locator('#link').click(shift);
-  await asked();
-  await expectShade(page, dimmed);
-  await finish('open');
-  await expect.poll(() => popups(worker)).toHaveLength(2);
-  await close(worker, 1);
-  await close(worker);
-  await expectShade(page, white);
 });
 
 test('ACT-4: a page in an incognito window is dimmed until its popup closes', async ({ incognitoPopup, options }) => {

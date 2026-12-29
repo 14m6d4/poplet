@@ -11,7 +11,18 @@
   "content_scripts": [
     {
       "matches": ["<all_urls>"],
-      "js": ["lib/url.js", "lib/site.js", "lib/settings.js", "lib/hotkey.js", "gestures.js", "content.js", "selection.js", "menu.js", "in-popup.js", "pin.js", "hotkeys.js", "dim.js"],
+      "js": [
+        "lib/url.js",
+        "lib/site.js",
+        "lib/settings.js",
+        "lib/hotkey.js",
+        "lib/protocol.js",
+        "lib/page-dom.js",
+        "lib/dim.js",
+        "lib/in-popup.js",
+        "lib/triggers.js",
+        "content.js"
+      ],
       "run_at": "document_start",
       "all_frames": true,
       "match_origin_as_fallback": true
