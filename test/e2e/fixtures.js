@@ -332,10 +332,10 @@ async function ready(page, { inPopup = false, isPinnedTab = false } = {}) {
   session.on('Runtime.executionContextDestroyed', ({ executionContextId }) => worlds.delete(executionContextId));
   session.on('Runtime.executionContextsCleared', () => worlds.clear());
   await session.send('Runtime.enable');
-  const isCurrent = 'chrome.storage.sync.get().then((stored) => JSON.stringify(settings) === JSON.stringify(readSettings(stored)))';
+  const isCurrent = 'chrome.storage.sync.get().then((stored) => JSON.stringify(Poplet.pageState.settings) === JSON.stringify(Poplet.settings.readSettings(stored)))';
   await expect.poll(async () => {
     const answers = await Promise.all([...worlds].map((contextId) => session
-      .send('Runtime.evaluate', { contextId, awaitPromise: true, expression: [inPopup && 'inPopup', isPinnedTab && 'isPinnedTab', isCurrent].filter(Boolean).join(' && ') })
+      .send('Runtime.evaluate', { contextId, awaitPromise: true, expression: [inPopup && 'Poplet.pageState.inPopup', isPinnedTab && 'Poplet.pageState.isPinnedTab', isCurrent].filter(Boolean).join(' && ') })
       .catch(() => undefined))); // the PDF viewer replaces the document, and its world with it
     return answers.every((answer) => answer?.result.value);
   }).toBe(true);

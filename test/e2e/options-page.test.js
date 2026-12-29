@@ -27,7 +27,7 @@ test('SET-1: the options are in a Basic and an Advanced group, and are those the
   ]);
   // Nothing is outside the two groups, and no setting is without a control.
   const [controls, settings] = await options.evaluate(() => [
-    [...document.querySelectorAll('section[aria-labelledby] [name]')].map(({ name }) => name), Object.keys(SETTINGS)]);
+    [...document.querySelectorAll('section[aria-labelledby] [name]')].map(({ name }) => name), Object.keys(Poplet.settings.SETTINGS)]);
   expect(controls.sort()).toEqual(settings.sort());
 });
 

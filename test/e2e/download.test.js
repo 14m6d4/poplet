@@ -26,11 +26,14 @@ for (const [way, open] of Object.entries(ways)) {
   for (const path of way === 'Shift+click' ? ['/file', '/slow-file'] : ['/slow-file']) {
     test(`OPEN-1, CLOSE-2: ${path} opened with ${way} gives a popup that says there is no page, and Esc closes it`, async ({ page, site, worker }) => {
       const popup = await open(page, worker, site + path);
+      const errors = [];
+      popup.on('pageerror', (error) => errors.push(error.message));
       await expect(popup.getByText(NOTE)).toBeVisible();
-      await expect.poll(() => popup.evaluate(() => settings && inPopup)).toBe(true);
+      await expect.poll(() => popup.evaluate(() => Boolean(globalThis.Poplet?.pageState?.settings && globalThis.Poplet?.pageState?.inPopup))).toBe(true);
       const before = await popups(worker);
       await popup.keyboard.press('Escape').catch(() => {}); // the page can be gone before the key is up
       await expect.poll(async () => (await popups(worker)).length).toBe(before.length - 1);
+      expect(errors).toEqual([]);
       expect((await popups(worker)).map(({ url }) => url)).not.toContainEqual(expect.stringContaining('chrome-extension:'));
     });
   }

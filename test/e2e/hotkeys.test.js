@@ -111,27 +111,18 @@ test('KEY-1: Tab leaves the hotkey field', async ({ options }) => {
 });
 
 test('KEY-1: a combination another action has is refused, and that action is named', async ({ options }) => {
-  // A second action, added the way every hotkey is: a setting and a control.
-  await options.evaluate(() => {
-    SETTINGS.hotkeyOther = { ...SETTINGS.hotkeyToggle, fallback: 'Alt+O' };
-    const other = document.querySelector('fieldset.hotkey').cloneNode(true);
-    other.querySelector('legend').textContent = 'Other action';
-    other.querySelector('input').name = 'hotkeyOther';
-    document.querySelector('fieldset.hotkey').after(other);
-    return showSettings(Object.keys(SETTINGS));
-  });
-  const other = options.getByRole('group', { name: 'Other action' });
-  await expect(other.getByRole('textbox')).toHaveValue('Alt+O');
+  const pin = options.getByRole('group', { name: 'Pin or unpin a popup' });
+  await expect(pin.getByRole('textbox')).toHaveValue('Alt+K');
 
   // The default of one action can be taken by another one too.
   await field(options).press('Alt+Y');
-  await other.getByRole('textbox').press('Alt+P');
+  await pin.getByRole('textbox').press('Alt+P');
   await toggle(options).getByRole('button', { name: 'Reset' }).click();
-  await expect(message(options)).toHaveText('Alt+P is already the hotkey for “Other action”.');
+  await expect(message(options)).toHaveText('Alt+P is already the hotkey for “Pin or unpin a popup”.');
   await expect(field(options)).toHaveValue('Alt+Y');
 
   // Any number of actions can have none.
-  await other.getByRole('button', { name: 'Clear' }).click();
+  await pin.getByRole('button', { name: 'Clear' }).click();
   await toggle(options).getByRole('button', { name: 'Clear' }).click();
   await expect(message(options)).toHaveText('“Turn a page into a popup and back” has no hotkey now.');
   await expect(field(options)).toHaveValue('');

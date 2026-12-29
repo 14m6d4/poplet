@@ -10,7 +10,7 @@ test.beforeEach(async ({ page, site }) => {
 async function countWakes(page, worker) {
   await worker.evaluate(() => {
     globalThis.wakes = 0;
-    chrome.runtime.onMessage.addListener(({ type }) => { if (type === 'wake') wakes++; });
+    chrome.runtime.onMessage.addListener(({ type }) => { if (type === 'wake' || type === 'menuOpened') wakes++; });
   });
   return async () => {
     await page.waitForTimeout(300);

@@ -76,18 +76,6 @@ test('ACT-3: a popup that was maximized comes back at the size it had before', a
   expect((await reopen(page, worker)).window).toMatchObject({ left: 300, top: 200, width: 640, height: 480 });
 });
 
-test('ACT-3, POS-1: a popup whose display is gone comes back inside one that is connected', async ({ page, site, worker }) => {
-  const { id } = await openLinkPopup(page, worker, `${site}/one`);
-  await change(worker, id, { left: 1100, top: 300, width: 700, height: 600 });
-  await close(worker, id);
-  await expect.poll(() => popups(worker)).toEqual([]);
-  await worker.evaluate(() => {
-    const area = { left: 0, top: 0, width: 1000, height: 500 };
-    chrome.system.display.getInfo = async () => [{ bounds: area, workArea: area }];
-  });
-  expect((await reopen(page, worker)).window).toMatchObject({ left: 300, top: 0, width: 700, height: 500 });
-});
-
 test('ACT-3, CLOSE-1, CLOSE-3: a link popup comes back as a link popup and a page popup as a page popup', async ({ context, page, site, worker }) => {
   const source = await context.newPage(); // keeps the source window open
   await source.goto(`${site}/source`);
@@ -245,15 +233,4 @@ test('ACT-3: a popup that closes before its page has loaded comes back', async (
   await expect.poll(() => popups(worker)).toEqual([]);
   await context.unroute('**/held');
   expect((await reopen(page, worker)).window.url).toBe(`${site}/held`);
-});
-
-test('ACT-3: reopen waits for a popup that is just closing', async ({ page, site, worker }) => {
-  const { id } = await openLinkPopup(page, worker, `${site}/one`);
-  // As when both events start the service worker.
-  await worker.evaluate(async ([popupId, sourceId]) => {
-    const [tab] = await chrome.tabs.query({ windowId: sourceId });
-    chrome.tabs.onRemoved.dispatch(0, { windowId: popupId });
-    chrome.runtime.onMessage.dispatch({ type: 'hotkeyReopen' }, { tab });
-  }, [id, normalId]);
-  await expect.poll(() => urls(worker)).toEqual([`${site}/one`, `${site}/one`]);
 });

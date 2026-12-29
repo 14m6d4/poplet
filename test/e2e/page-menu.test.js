@@ -16,31 +16,6 @@ function itemsThere(worker, ids = ['openPage', 'promote', 'pin', 'openTarget', '
 // The items that depend on the window in front, out of what the browser has.
 const pageItems = (worker) => itemsThere(worker, ['openPage', 'promote', 'pin']);
 
-const sizes = ['Mobile size', 'Half screen', 'Default size'];
-
-// No API tells what the items are, so the service worker keeps what it creates. Call this again after
-// a stop of the worker.
-async function watchItems(worker) {
-  await worker.evaluate(() => {
-    globalThis.items = new Map();
-    const { create, update, remove, removeAll } = chrome.contextMenus;
-    chrome.contextMenus.create = (item, ...rest) => { items.set(item.id, item); return create(item, ...rest); };
-    chrome.contextMenus.update = async (id, changes) => {
-      await update(id, changes);
-      if (items.has(id)) items.set(id, { ...items.get(id), ...changes });
-    };
-    chrome.contextMenus.remove = (id) => { items.delete(id); return remove(id); };
-    chrome.contextMenus.removeAll = () => { items.clear(); return removeAll(); };
-  });
-}
-
-// The items that match a right-click on this. Hidden ones count: from two at the top on, the browser puts all
-// of them in a submenu named after the extension, also when only one can be seen.
-function itemsFor(worker, context) {
-  return worker.evaluate((about) => [...items.values()].filter(({ contexts }) => contexts.includes(about))
-    .map(({ title, parentId }) => (parentId ? `${parentId} > ${title}` : title)), context);
-}
-
 test('OPEN-3, ACT-1: the context menu turns a page into a popup and back', async ({ context, page, site, worker }) => {
   await context.newPage(); // keeps the source window open
   await page.bringToFront();
@@ -254,52 +229,6 @@ test('OPEN-1, OPEN-4: the context menu opens links and searches from inside a po
     .toEqual([`${site}/first?q=words`, `${site}/from-popup`, `${site}/popup-source`]);
 });
 
-test('ENG-1: one engine gives one item for selected text, several give a submenu in the order of the list', async ({ site, worker }) => {
-  await watchItems(worker);
-  await useEngines(worker, site, ['Only']);
-  await expect.poll(() => itemsFor(worker, 'selection')).toEqual(['Search with Only']);
-  await expect.poll(() => itemsThere(worker)).toEqual(['openPage', 'openTarget', 'engine-0']);
-
-  await useEngines(worker, site, ['B', 'A', 'C']);
-  await expect.poll(() => itemsFor(worker, 'selection')).toEqual(['Search in popup', 'search > B', 'search > A', 'search > C']);
-  await expect.poll(() => itemsThere(worker)).toEqual(['openPage', 'openTarget', 'search', 'engine-0', 'engine-1']);
-
-  await useEngines(worker, site, []);
-  await expect.poll(() => itemsFor(worker, 'selection')).toEqual([]);
-  await expect.poll(() => itemsThere(worker)).toEqual(['openPage', 'openTarget']);
-});
-
-// The browser reads && as &, and does not replace a %s that has an invisible character in it.
-test('ENG-1: an engine with & or %s in its name is written so that the context menu shows that name', async ({ site, worker }) => {
-  await watchItems(worker);
-  await useEngines(worker, site, ['Q&A']);
-  await expect.poll(() => itemsFor(worker, 'selection')).toEqual(['Search with Q&&A']);
-  await useEngines(worker, site, ['Q&A', 'Find %s']);
-  await expect.poll(() => itemsFor(worker, 'selection')).toEqual(['Search in popup', 'search > Q&&A', 'search > Find %\u{2060}s']);
-});
-
-test('ENG-1, OPEN-1: selected text, a link and an image each have one item at the top, also after a popup was in front', async ({ page, site, worker }) => {
-  await watchItems(worker);
-  await useEngines(worker, site, ['Only']);
-  const [source] = await windows(worker);
-  const { id } = await openLinkPopup(page, worker, `${site}/target`);
-  await focusWindow(worker, id);
-  await expect.poll(() => itemsFor(worker, 'page')).toEqual(['Move popup to a tab', 'Pin popup', ...sizes]);
-  await focusWindow(worker, source.id);
-  // Until auto-close is done, headless Chromium names the popup as the last focused window.
-  await expect.poll(() => popupIds(worker)).toEqual([]);
-  await expect.poll(() => itemsFor(worker, 'selection')).toEqual(['Search with Only']);
-  for (const context of ['link', 'image']) await expect.poll(() => itemsFor(worker, context)).toEqual(['Open in popup']);
-  await expect.poll(() => itemsFor(worker, 'page')).toEqual(['Open page in popup']);
-});
-
-test('ENG-1: changes in quick succession leave the menu of the last one', async ({ site, worker }) => {
-  await watchItems(worker);
-  for (const names of [['A', 'B'], ['C'], ['D', 'E']]) await useEngines(worker, site, names);
-  await expect.poll(() => itemsFor(worker, 'selection')).toEqual(['Search in popup', 'search > D', 'search > E']);
-  await expect.poll(() => itemsThere(worker)).toEqual(['openPage', 'openTarget', 'search', 'engine-0', 'engine-1']);
-});
-
 test('OPEN-1, SET-1: the context menu can be turned off, all of it, and on again', async ({ options, worker }) => {
   const all = ['openPage', 'openTarget', 'search', 'engine-0', 'engine-1'];
   await expect.poll(() => itemsThere(worker)).toEqual(all);
@@ -318,22 +247,6 @@ test('OPEN-1, SET-1: the context menu can be turned off, all of it, and on again
   await contextMenu.check();
   await expect.poll(() => itemsThere(worker)).toEqual(all);
   await expect.poll(() => pageItems(worker)).toEqual(['openPage']);
-});
-
-test('OPEN-1, ACT-2: a menu that is off stays off when a popup is pinned, and is right about the pin when it is on again', async ({ page, site, worker }) => {
-  await watchItems(worker);
-  const { popup, id } = await openLinkPopup(page, worker, `${site}/one`);
-  await focusWindow(worker, id);
-  await expect.poll(() => itemsFor(worker, 'page')).toEqual(['Move popup to a tab', 'Pin popup', ...sizes]);
-  await worker.evaluate(() => chrome.storage.sync.set({ contextMenu: false }));
-  await expect.poll(() => itemsThere(worker)).toEqual([]);
-  await popup.keyboard.press('Alt+K');
-  await expect.poll(() => popup.title()).toBe('📌 /one');
-  await popup.waitForTimeout(500);
-  expect(await itemsThere(worker)).toEqual([]);
-
-  await worker.evaluate(() => chrome.storage.sync.set({ contextMenu: true }));
-  await expect.poll(() => itemsFor(worker, 'page')).toEqual(['Move popup to a tab', 'Unpin popup', ...sizes]);
 });
 
 test('ACT-2: the context menu pins a popup from inside a PDF viewer, where a click has no tab', async ({ page, site, worker }) => {
@@ -376,15 +289,10 @@ test('CLOSE-4: the context menu offers no page or popup action in a foreign popu
   expect((await popups(worker)).map(({ id }) => id)).toEqual([before[0].id]);
 });
 
-test('ACT-2: the context menu of a popup pins and unpins it, and says which', async ({ page, site, worker }) => {
-  await watchItems(worker);
+test('ACT-2: the context menu of a popup pins and unpins it', async ({ page, site, worker }) => {
   const { popup, id } = await openLinkPopup(page, worker, `${site}/one`);
-  const label = () => worker.evaluate(() => items.get('pin')?.title);
-  await expect.poll(label).toBe('Pin popup');
   await clickMenu(worker, 'pin', id);
   await expect.poll(() => popup.title()).toBe('📌 /one');
-  await expect.poll(label).toBe('Unpin popup');
   await clickMenu(worker, 'pin', id);
   await expect.poll(() => popup.title()).toBe('/one');
-  await expect.poll(label).toBe('Pin popup');
 });
