@@ -1,4 +1,4 @@
-importScripts('lib/url.js', 'lib/site.js', 'lib/settings.js', 'lib/state.js', 'lib/placement.js', 'lib/protocol.js', 'lib/background.js');
+importScripts('lib/url.js', 'lib/site.js', 'lib/settings.js', 'lib/placement.js', 'lib/protocol.js', 'lib/background.js');
 
 const bg = globalThis.Poplet.background.createBackground({
   windows: chrome.windows,

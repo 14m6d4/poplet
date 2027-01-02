@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { engineError, engineUrl, isSearchable, isWebUrl, menuTitle, withoutTracking } = require('../../extension/lib/url.js');
+const { engineError, engineUrl, isSearchable, isWebUrl } = require('../../extension/lib/url.js');
 
 const template = 'https://example.com/?q=%s';
 
@@ -39,22 +39,6 @@ test('ENG-1: an engine without a name, without %s or with a URL that is not HTTP
   for (const engine of [{}, { name: 5, url: template }, { name: 'Example', url: 5 }]) {
     assert.equal(typeof engineError(engine), 'string', JSON.stringify(engine));
   }
-});
-
-test('OPEN-5: tracking parameters go, and the rest of the address stays as it is written', () => {
-  const cases = {
-    'https://a.test/?utm_source=x&id=1&UTM_Medium=y&fbclid=z': 'https://a.test/?id=1',
-    'https://a.test/page?gclid=1#part?utm_source=x': 'https://a.test/page#part?utm_source=x',
-    'https://a.test/?q=a%20b+c&empty&x=%7e&utm_id=1&q=2': 'https://a.test/?q=a%20b+c&empty&x=%7e&q=2',
-  };
-  for (const [url, stripped] of Object.entries(cases)) assert.equal(withoutTracking(url), stripped, url);
-  for (const url of ['https://a.test/', 'https://a.test/?', 'https://a.test/?utm=1&my_utm_source=2&ref=utm_source', 'https://a.test/utm_source=x', 'https://a.test/#?fbclid=1']) {
-    assert.equal(withoutTracking(url), url);
-  }
-});
-
-test('ENG-1: a name in the context menu keeps every & and %s it has', () => {
-  assert.equal(menuTitle('Q&A && %s 100% %s'), 'Q&&A &&&& %\u{2060}s 100% %\u{2060}s');
 });
 
 test('OPEN-2: only http and https targets open', () => {

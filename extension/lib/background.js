@@ -1,10 +1,8 @@
 (() => {
-  const { engineUrl, hostnameOf, isSearchable, isWebUrl, menuTitle, withoutTracking } = typeof require === 'function'
+  const { engineUrl, hostnameOf, isSearchable, isWebUrl } = typeof require === 'function'
     ? require('./url.js') : globalThis.Poplet.url;
   const { MIN_SIZE, readSettings } = typeof require === 'function'
     ? require('./settings.js') : globalThis.Poplet.settings;
-  const { updateStored } = typeof require === 'function'
-    ? require('./state.js') : globalThis.Poplet.state;
   const { displayOf, halfOf, isResize, moveInside, place } = typeof require === 'function'
     ? require('./placement.js') : globalThis.Poplet.placement;
   const { MSG, createBackgroundMessenger } = typeof require === 'function'
@@ -12,23 +10,36 @@
 
   const WEB_PAGES = ['http://*/*', 'https://*/*'];
 
+  // Parameters that say which advert, mail or person a link came by, and nothing about the page it opens.
+  const TRACKING = /^(utm_\w+|fbclid|gclid|gclsrc|gbraid|wbraid|dclid|msclkid|yclid|ttclid|twclid|igshid|igsh|mc_cid|mc_eid|mkt_tok|_hsenc|_hsmi|vero_id|oly_anon_id|oly_enc_id|_openstat)$/i;
+
+  // The address without tracking parameters. Not with URLSearchParams, which writes the other ones anew: some servers
+  // read "a=%20" and "a=+" differently.
+  function withoutTracking(url) {
+    const [, page, query, hash] = /^([^?#]*)\?([^#]*)(.*)$/.exec(url) ?? [];
+    if (!query) return url;
+    const kept = query.split('&').filter((parameter) => !TRACKING.test(parameter.split('=')[0]));
+    return `${page}${kept.length ? '?' : ''}${kept.join('&')}${hash}`;
+  }
+
+  // The name as a menu title that shows it: the browser takes a single & as the mark of an access key, and puts the
+  // selected text where %s is. It has no escape for %s, so an invisible word joiner goes in between.
+  function menuTitle(name) {
+    return name.replaceAll('&', '&&').replaceAll('%s', '%\u{2060}s');
+  }
+
   function boundsOf({ left, top, width, height }) {
     return { left, top, width, height };
   }
 
-  function createBackground(host) {
-    const { windows, tabs, display, storage, contextMenus, action, runtime, extension, locks } = host;
-    const messenger = host.messenger ?? createBackgroundMessenger(tabs);
-    const clock = host.clock ?? {
-      now: () => Date.now(),
-      setTimeout: (fn, ms) => setTimeout(fn, ms),
-      clearTimeout: (id) => clearTimeout(id),
-    };
-    const delay = (ms) => new Promise((resolve) => clock.setTimeout(resolve, ms));
-    const NO_PAGE = runtime.getURL('no-page.html');
-
-    async function loadSettings() {
-      return readSettings(await storage.sync.get());
+  // Owns all serialized storage keys and lock names behind background's seam.
+  // The 'siteSizes' lock name is also used by lib/options.js when clearing remembered sizes.
+  function createSessionStore(storage, locks) {
+    function updateStored(area, key, fallback, change) {
+      return locks.request(key, async () => {
+        const { [key]: value = fallback } = await area.get(key);
+        await area.set({ [key]: change(value) });
+      });
     }
 
     async function getPopups() {
@@ -42,16 +53,14 @@
     // minimizing, and moved is a newer place that can still be a step on the way to another one.
     // A popup that is not in here is foreign.
     function updatePopups(change) {
-      return updateStored(storage.session, 'popups', {}, change, locks);
+      return updateStored(storage.session, 'popups', {}, change);
     }
 
-    // Changes one popup, if it is still open.
     function updatePopup(windowId, change) {
       return updatePopups((popups) => (
         windowId in popups ? { ...popups, [windowId]: { ...popups[windowId], ...change(popups[windowId]) } } : popups));
     }
 
-    // Takes a popup off the record and gives what was there.
     async function forgetPopup(windowId) {
       let popup;
       await updatePopups(({ [windowId]: taken, ...others }) => {
@@ -61,142 +70,45 @@
       return popup;
     }
 
-    // ACT-3: the closed popups, the last one first.
-    function updateClosed(change) {
-      return updateStored(storage.session, 'closedPopups', [], change, locks);
+    // Reads popups under the popups lock so a popup whose tab went before this point is already off the record.
+    function snapshotPopups() {
+      return locks.request('popups', getPopups);
     }
 
-    // Window ids, the last focused first. Windows not focused since the extension started are missing.
-    function updateFocusOrder(change) {
-      return updateStored(storage.session, 'focusOrder', [], change, locks);
+    // Waits for any in-flight popup close/update to commit before reading closedPopups.
+    function drainPopups() {
+      return locks.request('popups', () => {});
     }
 
-    // A tab that a popup opens in a normal window gives that window the focus, sometimes before its opener
-    // has been looked up. One lock for both events makes the focus wait for the tab.
-    function inOrder(task) {
-      return locks.request('tabs and focus', task);
-    }
-
-    // Tells the frames of a tab whether they are in one of Poplet's popups, whether that is pinned, and whether they are
-    // in a pinned tab.
-    async function tellIfInPopup(tabId, frames = {}) {
-      const { windowId, title, pinned: isPinnedTab } = await tabs.get(tabId);
-      const popup = (await getPopups())[windowId];
-      messenger.sendInPopup(tabId, { inPopup: Boolean(popup), pinned: popup?.pinned, isPinnedTab, title }, frames);
-    }
-
-    // Tells the page of a pinned popup the title its window got, which a PDF cannot see.
-    async function tellTitle({ id, windowId }, title) {
-      if (!(await getPopups())[windowId]?.pinned) return;
-      await messenger.sendTitle(id, title);
-    }
-
-    async function setDimming(tabId, isDimmed) {
-      const { dim, dimAmount } = await loadSettings();
-      await messenger.sendDim(tabId, isDimmed && dim ? dimAmount : 0);
-    }
-
-    // ACT-4: the user is back in the source window of these popups. One that opened since then dims its page.
-    async function endDimming(windowId, popupsThen) {
-      // The source page can have left the source window, for example with a popup that was promoted.
-      const windowTabs = await tabs.query({ windowId });
-      await updatePopups((popups) => Object.fromEntries(Object.entries(popups).map(([id, popup]) => {
-        const isSource = popup.sourceWindowId === windowId || windowTabs.some((tab) => tab.id === popup.dimmedTabId);
-        return [id, id in popupsThen && isSource ? { ...popup, dimmedTabId: undefined } : popup];
-      })));
-    }
-
-    async function focusLastPopup() {
-      const popups = await getPopups();
-      const { focusOrder = [] } = await storage.session.get('focusOrder');
-      const id = focusOrder.find((windowId) => windowId in popups);
-      if (id) await windows.update(id, { focused: true }).catch(() => {}); // closed by now
-    }
-
-    async function closePopup(windowId) {
-      if (!(windowId in await getPopups())) return;
-      await updatePopup(windowId, () => ({ closing: true }));
-      await windows.remove(windowId);
-    }
-
-    async function autoClose(popups) {
-      const settings = await loadSettings();
-      if (!settings.autoClose) return;
-      for (const { id, state, tabs: windowTabs } of await windows.getAll({ populate: true })) {
-        if (popups[id]?.kind !== 'link' || popups[id].pinned || state === 'minimized') continue;
-        if (settings.keepAudible && windowTabs.some((tab) => tab.audible)) continue;
-        closePopup(id);
-      }
-    }
-
-    async function onFocus(windowId, focusedAt) {
-      // First of all, so that a popup which is still opening is not among them.
-      const popups = await getPopups();
-      await inOrder(async () => {
-        if ((await windows.get(windowId)).type !== 'normal') {
-          const activeTabs = await tabs.query({ active: true, windowType: 'normal' });
-          await endDimming(windowId, popups);
-          return updateStored(storage.session, 'activeTabIds', [], () => activeTabs.map((tab) => tab.id), locks);
-        }
-        const { popupTab } = await storage.session.get({ popupTab: { createdAt: 0 } });
-        await updateStored(storage.session, 'popupTab', undefined, () => ({ createdAt: 0 }), locks);
-        if (focusedAt - popupTab.createdAt > 1000) return Promise.all([endDimming(windowId, popups), autoClose(popups)]);
-        // The user is still in the popup. With the focus left here, going back would give no event to close it on.
-        if (popupTab.leavesFocus) await focusLastPopup();
-      });
-    }
-
-    // OPEN-4: a tab opened from a popup. One in the background, or that the user opened in a new window, stays where
-    // it is. Any other becomes a popup.
-    // `active` and `index` come from the event, because a next tab can be there by now. The opener comes from the open
-    // tabs, because Edge leaves it out of the event.
-    async function onTabCreatedOrdered(createdAt, { id, windowId, index, active, status, incognito }, popupsBefore, openTabs) {
-      const tab = openTabs.find((openTab) => openTab.id === id);
-      const hasTab = (popupId) => openTabs.some((openTab) => openTab.windowId === Number(popupId));
-      // A tab forgets its opener when that one closes. Then it was the popup that was on record when the tab came,
-      // has no tab now, and was not being closed by Poplet: that is the user going back. A tab that is gone itself
-      // can be from any popup.
-      const [openerId, opener] = (tab?.openerTabId
-        ? Object.entries({ ...popupsBefore, ...await getPopups() }).find(([, { tabId }]) => tabId === tab.openerTabId)
-        : Object.entries(popupsBefore).find(([popupId, { closing }]) => !closing && !(tab && hasTab(popupId)))) ?? [];
-      if (!openerId) return;
-      if ((await windows.get(windowId)).type !== 'normal') return;
-      // The first tab of a new window. One that the user opens is already loading when it is created, one that a
-      // script opens is still empty.
-      const isUsersWindow = active && index === 0 && status === 'loading';
-      const record = (leavesFocus) => updateStored(storage.session, 'popupTab', undefined, () => ({ createdAt, leavesFocus }), locks);
-      // Until the popup is open, because the tab can close before that.
-      await record(!isUsersWindow);
-      if (!tab || !active || isUsersWindow) return;
-      // Left alone, the browser would pick a neighbour of the tab that leaves, not the tab the user was on.
-      const { activeTabIds } = await storage.session.get({ activeTabIds: [] });
-      const windowTabs = await tabs.query({ windowId });
-      const previous = windowTabs.find((windowTab) => activeTabIds.includes(windowTab.id));
-      if (previous) await tabs.update(previous.id, { active: true });
-      // The tab brought its window in front of the opener. Without this, closing the new popup would focus that window,
-      // and auto-close would take the opener too.
-      await windows.update(Number(openerId), { focused: true }).catch(() => {}); // closed by now
-      await openPopup({ tabId: id }, 'link', { id: opener.tabId, windowId: Number(openerId), incognito });
-      await record(false);
-    }
-
-    // Asks the page where its menu was. A busy one can take seconds to answer: then what it told at the right-click counts,
-    // unless the last menu was elsewhere.
-    function menuPointer(tabId, frameId) {
-      const answer = messenger.askMenuPointer(tabId, frameId);
-      const told = delay(50).then(async () => {
+    return {
+      getPopups,
+      updatePopups,
+      updatePopup,
+      forgetPopup,
+      snapshotPopups,
+      drainPopups,
+      // ACT-3: the closed popups, the last one first.
+      updateClosed: (change) => updateStored(storage.session, 'closedPopups', [], change),
+      // Window ids, the last focused first. Windows not focused since the extension started are missing.
+      getFocusOrder: async () => (await storage.session.get('focusOrder')).focusOrder ?? [],
+      updateFocusOrder: (change) => updateStored(storage.session, 'focusOrder', [], change),
+      getActiveTabIds: async () => (await storage.session.get({ activeTabIds: [] })).activeTabIds,
+      setActiveTabIds: (ids) => updateStored(storage.session, 'activeTabIds', [], () => ids),
+      getPopupTab: async () => (await storage.session.get({ popupTab: { createdAt: 0 } })).popupTab,
+      setPopupTab: (entry) => updateStored(storage.session, 'popupTab', undefined, () => entry),
+      getLastMenu: async () => (await storage.session.get('lastMenu')).lastMenu,
+      setLastMenu: (entry) => locks.request('lastMenu', () => storage.session.set({ lastMenu: entry })),
+      clearLastMenuForTab: (tabId) => locks.request('lastMenu', async () => {
         const { lastMenu } = await storage.session.get('lastMenu');
-        return lastMenu?.tabId === tabId && lastMenu.frameId === frameId ? lastMenu.pointer : answer;
-      });
-      return Promise.race([answer, told]);
-    }
+        if (lastMenu?.tabId === tabId) await storage.session.remove('lastMenu');
+      }),
+      getSiteSizes: async () => (await storage.local.get('siteSizes')).siteSizes ?? {},
+      updateSiteSizes: (change) => updateStored(storage.local, 'siteSizes', {}, change),
+    };
+  }
 
-    // A click that does nothing says why on the icon of its tab, until a click that works or another page.
-    async function showProblem(tabId, problem) {
-      await action.setBadgeText({ tabId, text: problem ? '!' : '' });
-      await action.setTitle({ tabId, title: problem });
-    }
-
+  // Owns context-menu building and per-window item synchronization under the 'menu' lock.
+  function createMenuCoordinator({ contextMenus, windows, loadSettings, getPopups, locks }) {
     // ENG-1: an item that does not fit is taken out, not hidden. The browser counts hidden items too when it
     // decides to put the items of an extension in a submenu.
     async function offer(item, fits) {
@@ -221,44 +133,204 @@
       await offer({ id: 'size-default', title: 'Default size', contexts }, id in popups);
     }
 
-    // Makes the items that the options ask for. In one queue with their updates, so that no item is made
-    // twice and the last build wins.
-    function buildMenu() {
-      return locks.request('menu', async () => {
-        const { contextMenu, engines } = await loadSettings();
-        await contextMenus.removeAll();
-        if (!contextMenu) return;
-        contextMenus.create({
-          id: 'openTarget',
-          title: 'Open in popup',
-          contexts: ['link', 'image'],
-          targetUrlPatterns: WEB_PAGES,
+    return {
+      // Makes the items that the options ask for. In one queue with their updates, so that no item is made
+      // twice and the last build wins.
+      build() {
+        return locks.request('menu', async () => {
+          const { contextMenu, engines } = await loadSettings();
+          await contextMenus.removeAll();
+          if (!contextMenu) return;
+          contextMenus.create({
+            id: 'openTarget',
+            title: 'Open in popup',
+            contexts: ['link', 'image'],
+            targetUrlPatterns: WEB_PAGES,
+          });
+          // ENG-1: one engine is one item, several are a submenu.
+          const parentId = engines.length > 1 ? 'search' : undefined;
+          if (parentId) contextMenus.create({ id: parentId, title: 'Search in popup', contexts: ['selection'] });
+          engines.forEach(({ name }, index) => contextMenus.create({
+            id: `engine-${index}`, parentId, title: parentId ? menuTitle(name) : `Search with ${menuTitle(name)}`, contexts: ['selection'],
+          }));
+          await showForWindow();
         });
-        // ENG-1: one engine is one item, several are a submenu.
-        const parentId = engines.length > 1 ? 'search' : undefined;
-        if (parentId) contextMenus.create({ id: parentId, title: 'Search in popup', contexts: ['selection'] });
-        engines.forEach(({ name }, index) => contextMenus.create({
-          id: `engine-${index}`, parentId, title: parentId ? menuTitle(name) : `Search with ${menuTitle(name)}`, contexts: ['selection'],
-        }));
-        await showForWindow();
-      });
+      },
+
+      // Offers what fits the focused window. Runs one at a time, so that the last change of focus wins.
+      update(windowId) {
+        return locks.request('menu', () => showForWindow(windowId));
+      },
+    };
+  }
+
+  function createBackground(host) {
+    const { windows, tabs, display, storage, contextMenus, action, runtime, extension, locks } = host;
+    const messenger = createBackgroundMessenger(tabs);
+    const clock = host.clock ?? {
+      now: () => Date.now(),
+      setTimeout: (fn, ms) => setTimeout(fn, ms),
+      clearTimeout: (id) => clearTimeout(id),
+    };
+    const delay = (ms) => new Promise((resolve) => clock.setTimeout(resolve, ms));
+    const NO_PAGE = runtime.getURL('no-page.html');
+    const store = createSessionStore(storage, locks);
+
+    async function loadSettings() {
+      return readSettings(await storage.sync.get());
     }
 
-    // Offers what fits the focused window. Runs one at a time, so that the last change of focus wins.
-    function updateMenu(windowId) {
-      return locks.request('menu', () => showForWindow(windowId));
+    const menu = createMenuCoordinator({
+      contextMenus,
+      windows,
+      loadSettings,
+      getPopups: store.getPopups,
+      locks,
+    });
+
+    // A tab that a popup opens in a normal window gives that window the focus, sometimes before its opener
+    // has been looked up. One lock for both events makes the focus wait for the tab.
+    function inOrder(task) {
+      return locks.request('tabs and focus', task);
+    }
+
+    // Tells the frames of a tab whether they are in one of Poplet's popups, whether that is pinned, and whether they are
+    // in a pinned tab.
+    async function tellIfInPopup(tabId, frames = {}) {
+      const { windowId, title, pinned: isPinnedTab } = await tabs.get(tabId);
+      const popup = (await store.getPopups())[windowId];
+      messenger.sendInPopup(tabId, { inPopup: Boolean(popup), pinned: popup?.pinned, isPinnedTab, title }, frames);
+    }
+
+    // Tells the page of a pinned popup the title its window got, which a PDF cannot see.
+    async function tellTitle({ id, windowId }, title) {
+      if (!(await store.getPopups())[windowId]?.pinned) return;
+      await messenger.sendTitle(id, title);
+    }
+
+    async function setDimming(tabId, isDimmed) {
+      const { dim, dimAmount } = await loadSettings();
+      await messenger.sendDim(tabId, isDimmed && dim ? dimAmount : 0);
+    }
+
+    // ACT-4: the user is back in the source window of these popups. One that opened since then dims its page.
+    async function endDimming(windowId, popupsThen) {
+      // The source page can have left the source window, for example with a popup that was promoted.
+      const windowTabs = await tabs.query({ windowId });
+      await store.updatePopups((popups) => Object.fromEntries(Object.entries(popups).map(([id, popup]) => {
+        const isSource = popup.sourceWindowId === windowId || windowTabs.some((tab) => tab.id === popup.dimmedTabId);
+        return [id, id in popupsThen && isSource ? { ...popup, dimmedTabId: undefined } : popup];
+      })));
+    }
+
+    async function focusLastPopup() {
+      const popups = await store.getPopups();
+      const focusOrder = await store.getFocusOrder();
+      const id = focusOrder.find((windowId) => windowId in popups);
+      if (id) await windows.update(id, { focused: true }).catch(() => {}); // closed by now
+    }
+
+    async function closePopup(windowId) {
+      if (!(windowId in await store.getPopups())) return;
+      await store.updatePopup(windowId, () => ({ closing: true }));
+      await windows.remove(windowId);
+    }
+
+    async function autoClose(popups) {
+      const settings = await loadSettings();
+      if (!settings.autoClose) return;
+      const closing = [];
+      for (const { id, state, tabs: windowTabs } of await windows.getAll({ populate: true })) {
+        if (popups[id]?.kind !== 'link' || popups[id].pinned || state === 'minimized') continue;
+        if (settings.keepAudible && windowTabs.some((tab) => tab.audible)) continue;
+        closing.push(closePopup(id));
+      }
+      await Promise.all(closing);
+    }
+
+    async function onFocus(windowId, focusedAt) {
+      // First of all, so that a popup which is still opening is not among them.
+      const popups = await store.getPopups();
+      let shouldClose = false;
+      await inOrder(async () => {
+        if ((await windows.get(windowId)).type !== 'normal') {
+          const activeTabs = await tabs.query({ active: true, windowType: 'normal' });
+          await endDimming(windowId, popups);
+          return store.setActiveTabIds(activeTabs.map((tab) => tab.id));
+        }
+        const popupTab = await store.getPopupTab();
+        await store.setPopupTab({ createdAt: 0 });
+        if (focusedAt - popupTab.createdAt > 1000) {
+          shouldClose = true;
+          return;
+        }
+        // The user is still in the popup. With the focus left here, going back would give no event to close it on.
+        if (popupTab.leavesFocus) await focusLastPopup();
+      });
+      if (shouldClose) await Promise.all([endDimming(windowId, popups), autoClose(popups)]);
+    }
+
+    // OPEN-4: a tab opened from a popup. One in the background, or that the user opened in a new window, stays where
+    // it is. Any other becomes a popup.
+    // `active` and `index` come from the event, because a next tab can be there by now. The opener comes from the open
+    // tabs, because Edge leaves it out of the event.
+    async function onTabCreatedOrdered(createdAt, { id, windowId, index, active, status, incognito }, popupsBefore, openTabs) {
+      const tab = openTabs.find((openTab) => openTab.id === id);
+      const hasTab = (popupId) => openTabs.some((openTab) => openTab.windowId === Number(popupId));
+      // A tab forgets its opener when that one closes. Then it was the popup that was on record when the tab came,
+      // has no tab now, and was not being closed by Poplet: that is the user going back. A tab that is gone itself
+      // can be from any popup.
+      const [openerId, opener] = (tab?.openerTabId
+        ? Object.entries({ ...popupsBefore, ...await store.getPopups() }).find(([, { tabId }]) => tabId === tab.openerTabId)
+        : Object.entries(popupsBefore).find(([popupId, { closing }]) => !closing && !(tab && hasTab(popupId)))) ?? [];
+      if (!openerId) return;
+      if ((await windows.get(windowId)).type !== 'normal') return;
+      // The first tab of a new window. One that the user opens is already loading when it is created, one that a
+      // script opens is still empty.
+      const isUsersWindow = active && index === 0 && status === 'loading';
+      const record = (leavesFocus) => store.setPopupTab({ createdAt, leavesFocus });
+      // Until the popup is open, because the tab can close before that.
+      await record(!isUsersWindow);
+      if (!tab || !active || isUsersWindow) return;
+      // Left alone, the browser would pick a neighbour of the tab that leaves, not the tab the user was on.
+      const activeTabIds = await store.getActiveTabIds();
+      const windowTabs = await tabs.query({ windowId });
+      const previous = windowTabs.find((windowTab) => activeTabIds.includes(windowTab.id));
+      if (previous) await tabs.update(previous.id, { active: true });
+      // The tab brought its window in front of the opener. Without this, closing the new popup would focus that window,
+      // and auto-close would take the opener too.
+      await windows.update(Number(openerId), { focused: true }).catch(() => {}); // closed by now
+      await openPopup({ tabId: id }, 'link', { id: opener.tabId, windowId: Number(openerId), incognito });
+      await record(false);
+    }
+
+    // Asks the page where its menu was. A busy one can take seconds to answer: then what it told at the right-click counts,
+    // unless the last menu was elsewhere.
+    function menuPointer(tabId, frameId) {
+      const answer = messenger.askMenuPointer(tabId, frameId);
+      const told = delay(50).then(async () => {
+        const lastMenu = await store.getLastMenu();
+        return lastMenu?.tabId === tabId && lastMenu.frameId === frameId ? lastMenu.pointer : answer;
+      });
+      return Promise.race([answer, told]);
+    }
+
+    // A click that does nothing says why on the icon of its tab, until a click that works or another page.
+    async function showProblem(tabId, problem) {
+      await action.setBadgeText({ tabId, text: problem ? '!' : '' });
+      await action.setTitle({ tabId, title: problem });
     }
 
     async function rememberClosed(windowId) {
-      const { url, kind, pinned, bounds, moved } = await forgetPopup(windowId) ?? {};
-      if (url) await updateClosed((closed) => [{ url, kind, pinned, bounds: moved ?? bounds }, ...closed].slice(0, 10));
+      const { url, kind, pinned, bounds, moved } = await store.forgetPopup(windowId) ?? {};
+      if (url) await store.updateClosed((closed) => [{ url, kind, pinned, bounds: moved ?? bounds }, ...closed].slice(0, 10));
     }
 
     async function reopen(sourceTab) {
       // Both events can have started the worker: a popup that is on its way out goes on the list first.
-      await locks.request('popups', () => {});
+      await store.drainPopups();
       let popup;
-      await updateClosed(([last, ...others]) => {
+      await store.updateClosed(([last, ...others]) => {
         popup = last;
         return others;
       });
@@ -267,7 +339,7 @@
 
     function rememberUrl({ windowId, url, incognito }) {
       // A popup that got no page has nothing to reopen.
-      if (url && !incognito) return updatePopup(windowId, () => ({ url: url === NO_PAGE ? undefined : url }));
+      if (url && !incognito) return store.updatePopup(windowId, () => ({ url: url === NO_PAGE ? undefined : url }));
     }
 
     // Ephemeral settle timers for popups currently being moved or resized (holds no durable state across worker stops).
@@ -293,7 +365,7 @@
     }
 
     function rememberBounds(popup) {
-      return updatePopup(popup.id, ({ bounds }) => ({ bounds: popup.state === 'normal' ? boundsOf(popup) : bounds, moved: undefined }));
+      return store.updatePopup(popup.id, ({ bounds }) => ({ bounds: popup.state === 'normal' ? boundsOf(popup) : bounds, moved: undefined }));
     }
 
     // Saves the size of a popup that the user resized, by the site it shows or as the default size.
@@ -304,7 +376,7 @@
 
       const { workArea } = displayOf(await display.getInfo(), popup);
       let resized = false;
-      await updatePopups((popups) => {
+      await store.updatePopups((popups) => {
         resized = id in popups && isResize(popups[id], popup, workArea);
         return resized ? { ...popups, [id]: { ...popups[id], width, height } } : popups;
       });
@@ -315,7 +387,7 @@
       if (settings.rememberSize === 'one') {
         await storage.sync.set({ defaultWidth: Math.max(width, MIN_SIZE), defaultHeight: Math.max(height, MIN_SIZE) });
       } else if (settings.rememberSize === 'site' && !popup.incognito && hostname) {
-        await updateStored(storage.local, 'siteSizes', {}, (sizes) => ({ ...sizes, [hostname]: { width, height } }), locks);
+        await store.updateSiteSizes((sizes) => ({ ...sizes, [hostname]: { width, height } }));
       }
     }
 
@@ -323,17 +395,6 @@
       if (popup.state !== 'maximized' || !(await loadSettings()).promoteOnMaximize) return;
       const [tab] = await tabs.query({ windowId: popup.id });
       if (tab) await promote(tab);
-    }
-
-    function setLastMenu(entry) {
-      return locks.request('lastMenu', () => storage.session.set({ lastMenu: entry }));
-    }
-
-    function clearLastMenuForTab(tabId) {
-      return locks.request('lastMenu', async () => {
-        const { lastMenu } = await storage.session.get('lastMenu');
-        if (lastMenu?.tabId === tabId) await storage.session.remove('lastMenu');
-      });
     }
 
     async function toggle(tab) {
@@ -347,13 +408,13 @@
     }
 
     async function togglePin({ id, windowId }) {
-      await updatePopup(windowId, ({ pinned }) => ({ pinned: !pinned }));
+      await store.updatePopup(windowId, ({ pinned }) => ({ pinned: !pinned }));
       await tellIfInPopup(id);
     }
 
     // ACT-5: gives a popup one of the preset sizes: 'mobile', 'half' or 'default'.
-    async function resize({ windowId, url }, preset) {
-      if (!(windowId in await getPopups())) return;
+    async function resize({ windowId, url, pendingUrl }, preset) {
+      if (!(windowId in await store.getPopups())) return;
       const [win, displays, settings] = await Promise.all([windows.get(windowId), display.getInfo(), loadSettings()]);
       const { workArea } = displayOf(displays, win);
       const size = {
@@ -362,13 +423,13 @@
       }[preset];
       const bounds = size ? moveInside(workArea, { left: win.left, top: win.top, ...size }) : halfOf(workArea, win);
       // On record first, so that rememberSize() does not take it for a resize by hand.
-      await updatePopup(windowId, () => ({ width: bounds.width, height: bounds.height }));
+      await store.updatePopup(windowId, () => ({ width: bounds.width, height: bounds.height }));
       await windows.update(windowId, { state: 'normal', ...bounds });
 
-      const hostname = hostnameOf(url);
+      const hostname = hostnameOf(url || pendingUrl);
       if (!size || settings.rememberSize !== 'site' || win.incognito || !hostname) return;
-      await updateStored(storage.local, 'siteSizes', {}, ({ [hostname]: before, ...others }) => (
-        preset === 'default' ? others : { ...others, [hostname]: size }), locks);
+      await store.updateSiteSizes(({ [hostname]: before, ...others }) => (
+        preset === 'default' ? others : { ...others, [hostname]: size }));
     }
 
     // Turns a tab of a normal window into a page popup.
@@ -386,7 +447,7 @@
         .filter((win) => win.incognito === incognito).map(({ id }) => id);
       if (open.includes(sourceWindowId)) return sourceWindowId;
       // The browser names only one window, and that one can be on the other side of incognito.
-      const { focusOrder = [] } = await storage.session.get('focusOrder');
+      const focusOrder = await store.getFocusOrder();
       const last = await windows.getLastFocused(normal).catch(() => undefined); // rejects when there is none
       return [...focusOrder, last?.id].find((id) => open.includes(id)) ?? open.at(-1);
     }
@@ -394,7 +455,7 @@
     // Moves the tab of a popup into a normal window. Resolves false when the tab is not in a popup.
     async function promote(tab) {
       // Taking the record out first makes sure a popup is promoted only once.
-      const popup = await forgetPopup(tab.windowId);
+      const popup = await store.forgetPopup(tab.windowId);
       if (!popup) return false;
       const windowId = await homeOf(popup, tab.incognito);
       if (windowId === undefined) {
@@ -451,7 +512,7 @@
         loadSettings(),
       ]);
       const { workArea } = displayOf(displays, bounds ?? (pointer ? { left: pointer.x, top: pointer.y, width: 0, height: 0 } : source));
-      const { siteSizes = {} } = settings.rememberSize === 'site' ? await storage.local.get('siteSizes') : {};
+      const siteSizes = settings.rememberSize === 'site' ? await store.getSiteSizes() : {};
       const url = content.url ?? await addressOf(content.tabId);
       const hostname = hostnameOf(url);
       // A site can be called "constructor", which every object has.
@@ -465,7 +526,7 @@
       });
       // A page that moved into its own popup leaves no source page to dim.
       const isSourceTab = content.tabId === sourceTab.id;
-      await updatePopups((popups) => ({
+      await store.updatePopups((popups) => ({
         ...popups,
         [popup.id]: {
           kind,
@@ -496,7 +557,7 @@
       try {
         await openLink(url, tab, pointer);
       } catch (error) {
-        await setDimming(tab.id, Object.values(await getPopups()).some((popup) => popup.dimmedTabId === tab.id));
+        await setDimming(tab.id, Object.values(await store.getPopups()).some((popup) => popup.dimmedTabId === tab.id));
         throw error;
       }
     }
@@ -514,7 +575,7 @@
         if (message.type === MSG.IN_POPUP_QUERY) return tellIfInPopup(sender.tab.id, { documentId: sender.documentId });
         if (message.type === MSG.CLOSE_POPUP) return closePopup(sender.tab.windowId);
         if (message.type === MSG.MENU_OPENED) {
-          return setLastMenu({ pointer: message.pointer, tabId: sender.tab?.id, frameId: sender.frameId });
+          return store.setLastMenu({ pointer: message.pointer, tabId: sender.tab?.id, frameId: sender.frameId });
         }
       },
 
@@ -526,17 +587,17 @@
 
       onWindowRemoved(windowId) {
         return Promise.all([
-          forgetPopup(windowId),
-          updateFocusOrder((ids) => ids.filter((id) => id !== windowId)),
+          store.forgetPopup(windowId),
+          store.updateFocusOrder((ids) => ids.filter((id) => id !== windowId)),
         ]);
       },
 
       onWindowFocusChanged(windowId) {
-        if (windowId === windows.WINDOW_ID_NONE) return;
+        if (windowId === windows.WINDOW_ID_NONE) return Promise.resolve();
         return Promise.all([
           onFocus(windowId, clock.now()),
-          updateMenu(windowId),
-          updateFocusOrder((ids) => [windowId, ...ids.filter((id) => id !== windowId)]),
+          menu.update(windowId),
+          store.updateFocusOrder((ids) => [windowId, ...ids.filter((id) => id !== windowId)]),
         ]);
       },
 
@@ -544,7 +605,7 @@
         const createdAt = clock.now();
         // Not in the queue: a popup that closes itself right after opening the tab is soon off the record.
         // Under the lock of the record, so that a popup whose tab went before this one came is already off it.
-        const popupsNow = locks.request('popups', getPopups);
+        const popupsNow = store.snapshotPopups();
         const lookups = Promise.all([popupsNow, tabs.query({})]);
         return inOrder(async () => onTabCreatedOrdered(createdAt, tab, ...await lookups));
       },
@@ -554,17 +615,19 @@
       },
 
       onTabUpdated(tabId, { url, title, status, pinned }, tab) {
+        const tasks = [];
         // The next page in the tab has had no menu. Only clear the cache if the menu was opened in this tab.
-        if (url || status === 'loading') clearLastMenuForTab(tabId);
-        if (url) rememberUrl(tab);
-        if (title) tellTitle(tab, title);
-        if (pinned !== undefined) tellIfInPopup(tabId);
+        if (url || status === 'loading') tasks.push(store.clearLastMenuForTab(tabId));
+        if (url) tasks.push(rememberUrl(tab));
+        if (title) tasks.push(tellTitle(tab, title));
+        if (pinned !== undefined) tasks.push(tellIfInPopup(tabId));
+        return Promise.all(tasks);
       },
 
       async onWindowBoundsChanged(win) {
         if (win.type !== 'popup') return;
         const markMoved = win.state === 'normal'
-          ? updatePopup(win.id, () => ({ moved: boundsOf(win) }))
+          ? store.updatePopup(win.id, () => ({ moved: boundsOf(win) }))
           : Promise.resolve();
         const popup = await settledWindow(win.id);
         await markMoved;
@@ -586,14 +649,18 @@
         const url = linkUrl ?? srcUrl;
         if (menuItemId === 'openTarget') {
           // The browser offers the item for the address of an image, whatever the link around it is.
-          if (isWebUrl(url)) openLink(url, tab, pointer);
-          await showProblem(tab.id, isWebUrl(url) ? '' : 'The link of this image is not a web address, so it cannot open in a popup.');
+          await Promise.all([
+            isWebUrl(url) ? openLink(url, tab, pointer) : undefined,
+            showProblem(tab.id, isWebUrl(url) ? '' : 'The link of this image is not a web address, so it cannot open in a popup.'),
+          ]);
         }
         if (menuItemId === 'openIncognito') {
           // Without this the browser still opens a window, but keeps from Poplet which one, so that nothing could close it.
           const isAllowed = await extension.isAllowedIncognitoAccess();
-          if (isAllowed) openLink(url, { ...tab, incognito: true }, pointer);
-          await showProblem(tab.id, isAllowed ? '' : 'To open links in incognito popups, allow Poplet in incognito (InPrivate) on the extensions page of the browser.');
+          await Promise.all([
+            isAllowed ? openLink(url, { ...tab, incognito: true }, pointer) : undefined,
+            showProblem(tab.id, isAllowed ? '' : 'To open links in incognito popups, allow Poplet in incognito (InPrivate) on the extensions page of the browser.'),
+          ]);
         }
         if (menuItemId.startsWith('engine-')) return search(selectionText, tab, Number(menuItemId.slice('engine-'.length)), pointer);
       },
@@ -612,26 +679,31 @@
         if (!problem) await search(text, tab);
       },
 
-      onInstalled: () => buildMenu(),
-      onStartup: () => buildMenu(),
+      onInstalled: () => menu.build(),
+      onStartup: () => menu.build(),
 
       async onSyncStorageChanged({ contextMenu, incognitoItem, engines, dim, dimAmount }) {
-        if (contextMenu || incognitoItem || engines) buildMenu();
+        const tasks = [];
+        if (contextMenu || incognitoItem || engines) tasks.push(menu.build());
         if (dim || dimAmount) {
-          for (const { dimmedTabId } of Object.values(await getPopups())) if (dimmedTabId) setDimming(dimmedTabId, true);
+          for (const { dimmedTabId } of Object.values(await store.getPopups())) {
+            if (dimmedTabId) tasks.push(setDimming(dimmedTabId, true));
+          }
         }
+        await Promise.all(tasks);
       },
 
       onSessionStorageChanged({ popups }) {
-        if (!popups) return;
-        updateMenu();
+        if (!popups) return Promise.resolve();
+        const tasks = [menu.update()];
         // Dimming follows the record of open popups, so it ends however a popup leaves that record.
         const { oldValue: before = {}, newValue: after = {} } = popups;
         for (const id of Object.keys({ ...before, ...after })) {
           if (before[id]?.dimmedTabId === after[id]?.dimmedTabId) continue;
           const tabId = before[id]?.dimmedTabId ?? after[id].dimmedTabId;
-          setDimming(tabId, Object.values(after).some((popup) => popup.dimmedTabId === tabId));
+          tasks.push(setDimming(tabId, Object.values(after).some((popup) => popup.dimmedTabId === tabId)));
         }
+        return Promise.all(tasks);
       },
     };
   }

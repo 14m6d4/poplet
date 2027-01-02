@@ -3,10 +3,8 @@ const assert = require('node:assert/strict');
 const { arb, forAll, forAllAsync } = require('./prop.js');
 const { readSettings } = require('../../extension/lib/settings.js');
 const { MSG } = require('../../extension/lib/protocol.js');
-const { createTriggers } = require('../../extension/lib/triggers.js');
-const { createDimmer } = require('../../extension/lib/dim.js');
-const { createInPopup } = require('../../extension/lib/in-popup.js');
-const { createOptionsStore } = require('../../extension/lib/options-store.js');
+const { createPage } = require('../../extension/lib/page.js');
+const { createOptions } = require('../../extension/lib/options.js');
 
 function createDomTarget() {
   const capture = new Map();
@@ -48,6 +46,8 @@ function createFakeWin() {
   const win = {
     ...target,
     SVGElement: class SVGElement {},
+    performance: { now: () => 0, timeOrigin: 0 },
+    matchMedia: () => ({ matches: false, addEventListener() {} }),
     dispatch(type, event, innerNode) {
       event.preventDefault ??= () => { event.defaultPrevented = true; };
       event.stopImmediatePropagation ??= () => { event.cancelBubble = true; };
@@ -69,38 +69,40 @@ function createFakeWin() {
   return win;
 }
 
-function createFakeMessenger() {
+function createFakeRuntime() {
   const sent = [];
   const msgListeners = [];
   const ports = [];
-  return {
-    sent,
-    ports,
-    alive: true,
-    isAlive() { return this.alive; },
-    open: (url, pointer) => sent.push({ type: MSG.OPEN, url, pointer }),
-    search: (text, pointer) => sent.push({ type: MSG.SEARCH, text, pointer }),
-    dragged: (target) => sent.push({ type: MSG.DRAGGED, target }),
-    doubleTap: (since) => sent.push({ type: MSG.DOUBLE_TAP, since }),
-    hotkey: (action, text) => sent.push({ type: action, text }),
-    askInPopup: () => sent.push({ type: MSG.IN_POPUP_QUERY }),
-    closePopup: () => sent.push({ type: MSG.CLOSE_POPUP }),
-    wake: () => sent.push({ type: MSG.WAKE }),
-    menuOpened: (pointer) => sent.push({ type: MSG.MENU_OPENED, pointer }),
-    connectUnconfirmed(onDisconnect) {
-      const port = { active: true, onDisconnect, disconnect() { this.active = false; } };
+  const runtime = {
+    id: 'ext-id',
+    sendMessage(message) {
+      sent.push(message);
+      return Promise.resolve();
+    },
+    connect() {
+      const disconnectListeners = [];
+      const port = {
+        active: true,
+        onDisconnect: { addListener: (fn) => disconnectListeners.push(fn) },
+        disconnect() { this.active = false; },
+        triggerDisconnect() {
+          if (!this.active) return;
+          this.active = false;
+          for (const fn of [...disconnectListeners]) fn();
+        },
+      };
       ports.push(port);
       return port;
     },
+    onMessage: { addListener: (fn) => msgListeners.push(fn) },
+  };
+  return {
+    runtime,
+    sent,
+    ports,
     disconnectActivePorts() {
-      for (const port of [...ports]) {
-        if (port.active) {
-          port.active = false;
-          port.onDisconnect();
-        }
-      }
+      for (const port of [...ports]) port.triggerDisconnect();
     },
-    onMessage: (fn) => msgListeners.push(fn),
     receive(message, sender = {}) {
       let response;
       for (const fn of msgListeners) fn(message, sender, (r) => { response = r; });
@@ -109,10 +111,43 @@ function createFakeMessenger() {
   };
 }
 
-// --- triggers.js ---
+function createFakeStorage(initial = {}) {
+  let data = structuredClone(initial);
+  const listeners = [];
+  return {
+    storage: {
+      sync: {
+        async get() { return structuredClone(data); },
+        onChanged: { addListener: (fn) => listeners.push(fn) },
+      },
+    },
+    async set(next) {
+      data = structuredClone(next);
+      await Promise.all(listeners.map((fn) => fn(next)));
+    },
+  };
+}
+
+function createStubDoc(overrides = {}) {
+  return {
+    title: 'T',
+    contentType: 'text/html',
+    readyState: 'complete',
+    head: {},
+    fullscreenElement: null,
+    documentElement: { append() {} },
+    createElement: () => ({ text: '', style: { setProperty() {} }, showPopover() {}, remove() {} }),
+    querySelector: () => null,
+    addEventListener() {},
+    removeEventListener() {},
+    ...overrides,
+  };
+}
+
+// --- page.js: triggers ---
 
 // Covers 50c6fc0 (quick drag), c6aef5e (refused drop with dropEffect 'none'), 5879ffa (blocked mid-drag)
-test('prop (50c6fc0, c6aef5e, 5879ffa): drag opens iff not blocked, not accepted by page, not cancelled, and far enough', () => {
+test('prop (50c6fc0, c6aef5e, 5879ffa): drag opens iff not blocked, not accepted by page, not cancelled, and far enough', async () => {
   const gen = arb.record({
     dragDistance: arb.int(10, 200),
     dx: arb.int(-250, 250),
@@ -123,12 +158,12 @@ test('prop (50c6fc0, c6aef5e, 5879ffa): drag opens iff not blocked, not accepted
     cancelBeforeDrop: arb.pick(['none', 'dragend', 'pointermove']),
   });
 
-  forAll(gen, ({ dragDistance, dx, dy, quickDrag, pageAction, blockMidDrag, cancelBeforeDrop }) => {
+  await forAllAsync(gen, async ({ dragDistance, dx, dy, quickDrag, pageAction, blockMidDrag, cancelBeforeDrop }) => {
     const win = createFakeWin();
     const node = createDomTarget();
     node.matches = (sel) => sel === ':read-write' && pageAction === 'read-write';
-    const messenger = createFakeMessenger();
-    let settings = readSettings({ drag: true, dragDistance, blockedSites: [] });
+    const rt = createFakeRuntime();
+    const st = createFakeStorage({ drag: true, dragDistance, blockedSites: [] });
     const dom = {
       originsHere: () => ['https://example.com'],
       pathOf: () => [node, win],
@@ -136,9 +171,9 @@ test('prop (50c6fc0, c6aef5e, 5879ffa): drag opens iff not blocked, not accepted
       targetUrl: () => 'https://dropped.test/page',
       isOutsideLink: () => false,
       selectedText: () => '',
+      openElements: () => [],
     };
 
-    // Register page listener before triggers (or on node) to simulate page accepting/refusing drops.
     for (const type of ['dragenter', 'dragover']) {
       node.addEventListener(type, (ev) => {
         if (pageAction === 'accept-copy') {
@@ -151,7 +186,10 @@ test('prop (50c6fc0, c6aef5e, 5879ffa): drag opens iff not blocked, not accepted
       });
     }
 
-    createTriggers({ win, doc: {}, dom, messenger, getSettings: () => settings, getState: () => ({ isPinnedTab: false }) });
+    createPage({
+      win, doc: createStubDoc(), runtime: rt.runtime, storage: st.storage, dom, canDim: false,
+      initialSettings: readSettings({ drag: true, dragDistance, blockedSites: [] }),
+    });
 
     win.dispatch('dragstart', {
       isTrusted: true,
@@ -160,7 +198,7 @@ test('prop (50c6fc0, c6aef5e, 5879ffa): drag opens iff not blocked, not accepted
       dataTransfer: { types: ['text/uri-list'], setData() {} },
     }, node);
 
-    if (blockMidDrag) settings = readSettings({ drag: true, dragDistance, blockedSites: ['example.com'] });
+    if (blockMidDrag) await st.set({ drag: true, dragDistance, blockedSites: ['example.com'] });
 
     const phases = quickDrag ? ['dragenter'] : ['dragenter', 'dragover'];
     for (const type of phases) {
@@ -177,15 +215,14 @@ test('prop (50c6fc0, c6aef5e, 5879ffa): drag opens iff not blocked, not accepted
 
     win.dispatch('drop', { isTrusted: true, screenX: 100 + dx, screenY: 100 + dy }, node);
 
-    const opens = messenger.sent.filter((m) => m.type === MSG.OPEN);
+    const opens = rt.sent.filter((m) => m.type === MSG.OPEN);
     const farEnough = Math.hypot(dx, dy) >= dragDistance;
     const shouldOpen = !blockMidDrag && pageAction !== 'accept-copy' && pageAction !== 'read-write'
       && cancelBeforeDrop === 'none' && farEnough;
 
     assert.equal(opens.length, shouldOpen ? 1 : 0);
-    // If cancelled via pointermove, sibling frames received MSG.DRAGGED(undefined).
     if (cancelBeforeDrop === 'pointermove') {
-      assert.deepEqual(messenger.sent.filter((m) => m.type === MSG.DRAGGED).at(-1), { type: MSG.DRAGGED, target: undefined });
+      assert.deepEqual(rt.sent.filter((m) => m.type === MSG.DRAGGED).at(-1), { type: MSG.DRAGGED, target: undefined });
     }
   }, { name: 'drag-prop', runs: 150 });
 });
@@ -203,7 +240,7 @@ test('prop (40a3e23, 5879ffa): double-tap obeys 600ms window, mouse interruption
 
   forAll(gen, ({ blocked, overIframe, mouseUsedBetween, blurBetween, gapMs, thirdTap }) => {
     const win = createFakeWin();
-    const messenger = createFakeMessenger();
+    const rt = createFakeRuntime();
     const settings = readSettings({ doubleTap: true, modifier: 'shift', blockedSites: blocked ? ['example.com'] : [] });
     const hit = overIframe ? { contentWindow: {} } : {};
     const dom = {
@@ -215,9 +252,10 @@ test('prop (40a3e23, 5879ffa): double-tap obeys 600ms window, mouse interruption
       isOutsideLink: () => false,
       isOnSelection: () => false,
       selectedText: () => '',
+      openElements: () => [],
     };
 
-    createTriggers({ win, doc: {}, dom, messenger, getSettings: () => settings, getState: () => ({ isPinnedTab: false }), perf: { timeOrigin: 0 } });
+    createPage({ win, doc: createStubDoc(), runtime: rt.runtime, dom, canDim: false, initialSettings: settings });
 
     win.dispatch('pointermove', { isTrusted: true, clientX: 50, clientY: 50, screenX: 50, screenY: 50, timeStamp: 10 });
 
@@ -242,15 +280,14 @@ test('prop (40a3e23, 5879ffa): double-tap obeys 600ms window, mouse interruption
     tap(t2Down, t2Up);
     if (thirdTap) tap(t2Up + 30, t2Up + 60);
 
-    const relays = messenger.sent.filter((m) => m.type === MSG.DOUBLE_TAP);
+    const relays = rt.sent.filter((m) => m.type === MSG.DOUBLE_TAP);
     const firstPairFits = !blocked && !blurBetween && (t2Up - 100 <= 600);
     const secondPairFits = !blocked && thirdTap && !firstPairFits && (t2Up + 60 - t2Down <= 600);
     const expectedRelays = firstPairFits || secondPairFits ? 1 : 0;
     assert.equal(relays.length, expectedRelays);
 
-    // Relay back into frame and check whether target opens.
-    for (const r of relays) messenger.receive(r);
-    const opens = messenger.sent.filter((m) => m.type === MSG.OPEN);
+    for (const r of relays) rt.receive(r);
+    const opens = rt.sent.filter((m) => m.type === MSG.OPEN);
     const mouseBlocks = mouseUsedBetween && relays[0] && 140 > relays[0].since;
     const shouldOpen = expectedRelays === 1 && !overIframe && !mouseBlocks;
     assert.equal(opens.length, shouldOpen ? 1 : 0);
@@ -265,7 +302,7 @@ test('prop (d537751): keyboard modifier+click (detail 0) always omits pointer; m
     screenY: arb.int(-1080, 2160),
   }), ({ detail, screenX, screenY }) => {
     const win = createFakeWin();
-    const messenger = createFakeMessenger();
+    const rt = createFakeRuntime();
     const settings = readSettings({ modifierClick: true, modifier: 'shift' });
     const dom = {
       originsHere: () => ['https://example.com'],
@@ -274,14 +311,15 @@ test('prop (d537751): keyboard modifier+click (detail 0) always omits pointer; m
       targetUrl: () => 'https://kb.test/',
       isOutsideLink: () => false,
       selectedText: () => '',
+      openElements: () => [],
     };
-    createTriggers({ win, doc: {}, dom, messenger, getSettings: () => settings, getState: () => ({ isPinnedTab: false }) });
+    createPage({ win, doc: createStubDoc(), runtime: rt.runtime, dom, canDim: false, initialSettings: settings });
 
     win.dispatch('click', {
       isTrusted: true, shiftKey: true, ctrlKey: false, altKey: false, metaKey: false,
       detail, screenX, screenY,
     });
-    assert.deepEqual(messenger.sent, [{
+    assert.deepEqual(rt.sent, [{
       type: MSG.OPEN,
       url: 'https://kb.test/',
       pointer: detail ? { x: screenX, y: screenY } : undefined,
@@ -289,7 +327,7 @@ test('prop (d537751): keyboard modifier+click (detail 0) always omits pointer; m
   }, { name: 'keyboard-click-prop' });
 });
 
-// --- dim.js ---
+// --- page.js: dimmer ---
 
 // Covers 0b16d3d: end early dimming when worker is gone, keep confirmed dimming when worker stops
 test('prop (0b16d3d, ACT-4): dimmer state machine matches reference model across arbitrary event sequences', () => {
@@ -308,11 +346,11 @@ test('prop (0b16d3d, ACT-4): dimmer state machine matches reference model across
     steps: arb.array(stepGen, 1, 20),
   }), ({ dimEnabled, dimAmount, steps }) => {
     const win = createFakeWin();
-    const messenger = createFakeMessenger();
-    const settings = readSettings({ dim: dimEnabled, dimAmount });
+    const rt = createFakeRuntime();
+    const settings = readSettings({ modifierClick: true, modifier: 'shift', dim: dimEnabled, dimAmount });
 
     let liveCover = null;
-    const doc = {
+    const doc = createStubDoc({
       documentElement: { append(el) { el.isConnected = true; liveCover = el; } },
       createElement() {
         const styles = new Map();
@@ -325,22 +363,34 @@ test('prop (0b16d3d, ACT-4): dimmer state machine matches reference model across
         };
         return el;
       },
+    });
+    const dom = {
+      originsHere: () => ['https://example.com'],
+      pathOf: () => ['link'],
+      linkIn: () => null,
+      targetUrl: () => 'https://dim.test/',
+      isOutsideLink: () => false,
+      selectedText: () => '',
+      openElements: () => [],
     };
 
-    const dimmer = createDimmer({ win, doc, messenger, getSettings: () => settings });
+    createPage({ win, doc, runtime: rt.runtime, dom, initialSettings: settings });
 
     // Reference model: { phase: 'clear' | 'optimistic' | 'confirmed', visible: boolean }
     let model = { phase: 'clear', visible: false };
 
     for (const step of steps) {
       if (step.op === 'dimAhead') {
-        dimmer.dimAhead();
+        win.dispatch('click', {
+          isTrusted: true, shiftKey: true, ctrlKey: false, altKey: false, metaKey: false,
+          detail: 1, screenX: 10, screenY: 10,
+        });
         if (dimEnabled && dimAmount > 0) {
           if (model.phase === 'clear') model = { phase: 'optimistic', visible: true };
           else model.visible = true;
         }
       } else if (step.op === 'msgDim') {
-        messenger.receive({ type: MSG.DIM, amount: step.amount });
+        rt.receive({ type: MSG.DIM, amount: step.amount });
         model = step.amount ? { phase: 'confirmed', visible: true } : { phase: 'clear', visible: false };
       } else if (step.op === 'focus') {
         win.dispatch('focus', { isTrusted: true });
@@ -352,7 +402,7 @@ test('prop (0b16d3d, ACT-4): dimmer state machine matches reference model across
         win.dispatch('pagehide', {});
         model = { phase: 'clear', visible: false };
       } else if (step.op === 'workerStop') {
-        messenger.disconnectActivePorts();
+        rt.disconnectActivePorts();
         if (model.phase === 'optimistic') model = { phase: 'clear', visible: false };
       }
 
@@ -360,14 +410,14 @@ test('prop (0b16d3d, ACT-4): dimmer state machine matches reference model across
       if (model.phase !== 'clear') {
         assert.equal(liveCover.style.get('display'), model.visible ? 'block' : 'none');
       }
-      assert.equal(messenger.ports.filter((p) => p.active).length, model.phase === 'optimistic' ? 1 : 0);
+      assert.equal(rt.ports.filter((p) => p.active).length, model.phase === 'optimistic' ? 1 : 0);
     }
   }, { name: 'dimmer-model', runs: 150 });
 });
 
-// --- in-popup.js ---
+// --- page.js: in-popup ---
 
-// Covers 5cbfe28, 20a99a6, ba9e9cb, 1914dc8 (Esc rules) and 388e7ed, 3aded0f, 6e117e5, 6e55cdf (target hijack & PDF pin)
+// Covers 5cbfe28, 20a99a6, ba9e9cb, 1914dc8 (Esc rules)
 test('prop (5cbfe28, 20a99a6, ba9e9cb, 1914dc8): Esc closes popup iff every CLOSE-2 precondition holds', () => {
   const gen = arb.record({
     inPopup: arb.bool(),
@@ -385,24 +435,10 @@ test('prop (5cbfe28, 20a99a6, ba9e9cb, 1914dc8): Esc closes popup iff every CLOS
     const timers = [];
     const clock = { setTimeout: (fn) => { timers.push(fn); return timers.length; }, clearTimeout() {} };
     win.MutationObserver = class { observe() {} disconnect() {} };
-    win.performance = { now: () => 0 };
-    win.matchMedia = () => ({ matches: false, addEventListener() {} });
 
-    const messenger = createFakeMessenger();
+    const rt = createFakeRuntime();
     const settings = readSettings({ closeOnEsc: c.closeOnEsc });
-    const state = { inPopup: c.inPopup, isPinnedTab: false };
-    const doc = {
-      title: 'T',
-      contentType: 'text/html',
-      readyState: 'complete',
-      head: {},
-      fullscreenElement: c.fullscreen ? {} : null,
-      documentElement: { append() {} },
-      createElement: () => ({ text: '', remove() {} }),
-      querySelector: () => null,
-      addEventListener() {},
-      removeEventListener() {},
-    };
+    const doc = createStubDoc({ fullscreenElement: c.fullscreen ? {} : null });
 
     const el = c.openKind === 'select-picker'
       ? { isConnected: true, matches: (sel) => sel.includes('select') }
@@ -413,12 +449,16 @@ test('prop (5cbfe28, 20a99a6, ba9e9cb, 1914dc8): Esc closes popup iff every CLOS
           : null;
 
     const dom = {
+      originsHere: () => ['https://example.com'],
       openElements: () => (el ? [el] : []),
       linkIn: () => null,
       pathOf: () => [],
+      targetUrl: () => undefined,
+      selectedText: () => '',
     };
 
-    createInPopup({ win, doc, dom, messenger, getSettings: () => settings, state, clock });
+    createPage({ win, doc, runtime: rt.runtime, dom, clock, canDim: false, initialSettings: settings });
+    if (c.inPopup) rt.receive({ type: MSG.IN_POPUP, inPopup: true, pinned: false });
 
     const event = {
       key: 'Escape',
@@ -428,6 +468,8 @@ test('prop (5cbfe28, 20a99a6, ba9e9cb, 1914dc8): Esc closes popup iff every CLOS
       repeat: c.repeat,
       isComposing: c.isComposing,
       timeStamp: 100,
+      composedPath: () => [{ matches: () => false }],
+      getModifierState: () => false,
     };
     win.dispatch('keydown', event);
     if (c.openKind === 'dialog-closed-by-page') el.open = false;
@@ -437,7 +479,7 @@ test('prop (5cbfe28, 20a99a6, ba9e9cb, 1914dc8): Esc closes popup iff every CLOS
       && !c.repeat && !c.isComposing && !c.fullscreen
       && c.openKind !== 'select-picker' && c.openKind !== 'dialog-closed-by-page';
 
-    assert.equal(messenger.sent.filter((m) => m.type === MSG.CLOSE_POPUP).length, shouldClose ? 1 : 0);
+    assert.equal(rt.sent.filter((m) => m.type === MSG.CLOSE_POPUP).length, shouldClose ? 1 : 0);
   }, { name: 'esc-prop', runs: 200 });
 });
 
@@ -460,8 +502,6 @@ test('prop (388e7ed, 3aded0f, 6e117e5, 6e55cdf): link hijack obeys sandbox & ret
       observe() { this.active = true; }
       disconnect() { this.active = false; }
     };
-    win.performance = { now: () => 1000 };
-    win.matchMedia = () => ({ matches: false, addEventListener() {} });
 
     const timers = [];
     const clock = { setTimeout: (fn) => { timers.push(fn); return timers.length; }, clearTimeout() {} };
@@ -475,19 +515,21 @@ test('prop (388e7ed, 3aded0f, 6e117e5, 6e55cdf): link hijack obeys sandbox & ret
       removeAttribute: (k) => attrs.delete(k),
     };
     const dom = {
+      originsHere: () => ['https://example.com'],
       openElements: () => [],
       pathOf: () => [link],
       linkIn: () => link,
       linkUrl: () => (c.isWeb ? 'https://popup.test/a' : 'mailto:a@b.test'),
+      targetUrl: () => undefined,
       asksForNewTab: () => c.asksNewTab && attrs.get('target') !== '_top',
     };
-    const doc = {
-      title: 'T', contentType: 'text/html', readyState: 'complete', head: {},
-      documentElement: { append() {} }, createElement: () => ({ text: '', remove() {} }),
-      querySelector: () => null, addEventListener() {}, removeEventListener() {},
-    };
+    const rt = createFakeRuntime();
+    createPage({
+      win, doc: createStubDoc(), runtime: rt.runtime, dom, clock, canDim: false,
+      initialSettings: readSettings({}),
+    });
+    rt.receive({ type: MSG.IN_POPUP, inPopup: true, pinned: false });
 
-    createInPopup({ win, doc, dom, messenger: createFakeMessenger(), getSettings: () => readSettings({}), state: { inPopup: true }, clock });
     win.dispatch('click', { isTrusted: true, shiftKey: false, ctrlKey: false, altKey: false, metaKey: false });
 
     const obs = observers.at(-1);
@@ -524,8 +566,7 @@ test('prop (388e7ed, 3aded0f, 6e117e5, 6e55cdf): link hijack obeys sandbox & ret
       observe() { this.active = true; }
       disconnect() { this.active = false; }
     };
-    win.performance = { now: () => now };
-    win.matchMedia = () => ({ matches: false, addEventListener() {} });
+    win.performance = { now: () => now, timeOrigin: 0 };
 
     const timers = new Map();
     let tid = 1;
@@ -534,31 +575,25 @@ test('prop (388e7ed, 3aded0f, 6e117e5, 6e55cdf): link hijack obeys sandbox & ret
       clearTimeout(id) { timers.delete(id); },
     };
 
-    const doc = {
+    const doc = createStubDoc({
       title: isPdf ? '' : initial,
       contentType: isPdf ? 'application/pdf' : 'text/html',
-      readyState: 'complete',
-      head: {},
-      documentElement: { append() {} },
-      createElement: () => ({ text: '', remove() {} }),
-      querySelector: () => null,
-      addEventListener() {},
-      removeEventListener() {},
-    };
-    const messenger = createFakeMessenger();
-    createInPopup({
-      win, doc, dom: { openElements: () => [], linkIn: () => null, pathOf: () => [] },
-      messenger, getSettings: () => readSettings({}), state: { inPopup: true }, clock,
+    });
+    const rt = createFakeRuntime();
+    createPage({
+      win, doc, runtime: rt.runtime,
+      dom: { originsHere: () => ['https://example.com'], openElements: () => [], linkIn: () => null, pathOf: () => [] },
+      clock, canDim: false, initialSettings: readSettings({}),
     });
 
-    if (isPdf) messenger.receive({ type: MSG.TITLE, title: initial || 'file.pdf' });
-    messenger.receive({ type: MSG.IN_POPUP, inPopup: true, pinned: true });
+    if (isPdf) rt.receive({ type: MSG.TITLE, title: initial || 'file.pdf' });
+    rt.receive({ type: MSG.IN_POPUP, inPopup: true, pinned: true });
     const titleObs = observers[0];
 
     for (const nextTitle of titles) {
       now += 150;
       if (isPdf) {
-        messenger.receive({ type: MSG.TITLE, title: nextTitle });
+        rt.receive({ type: MSG.TITLE, title: nextTitle });
       } else {
         doc.title = nextTitle;
         if (titleObs.active) titleObs.cb([]);
@@ -568,12 +603,12 @@ test('prop (388e7ed, 3aded0f, 6e117e5, 6e55cdf): link hijack obeys sandbox & ret
       assert.equal(doc.title.split('📌').length - 1, 1);
     }
 
-    messenger.receive({ type: MSG.IN_POPUP, inPopup: true, pinned: false });
+    rt.receive({ type: MSG.IN_POPUP, inPopup: true, pinned: false });
     assert.equal(doc.title.includes('📌'), false);
   }, { name: 'pin-title-prop', runs: 100 });
 });
 
-// --- options-store.js ---
+// --- options.js ---
 
 // Covers 115fa25 (report failed save) and 53cffcb (coalesce held numeric edits into one write)
 test('prop (115fa25, 53cffcb): debounced edits coalesce, failed writes report errors, and final state matches last good write', async () => {
@@ -603,12 +638,12 @@ test('prop (115fa25, 53cffcb): debounced edits coalesce, failed writes report er
     };
 
     let scheduled;
-    const results = [];
-    const store = createOptionsStore({
+    const messages = {};
+    const options = createOptions({
       storage,
       locks: { request: (_n, fn) => fn() },
       clock: { setTimeout: (fn) => { scheduled = fn; return 1; }, clearTimeout: () => { scheduled = undefined; } },
-      onSaveResult: (r) => results.push(r),
+      view: { setMessage(kind, text) { messages[kind] = text; } },
     });
 
     const expected = {};
@@ -617,22 +652,27 @@ test('prop (115fa25, 53cffcb): debounced edits coalesce, failed writes report er
 
     for (const op of ops) {
       if (op.kind === 'debounced') {
-        store.setSetting(op.key, op.val, { debounceMs: 500 });
+        options.setSetting(op.key, op.val, { debounceMs: 500 });
         pendingModel[op.key] = op.val;
-        assert.equal(store.isUnsaved(op.key), true);
+        assert.equal(options.isUnsaved(op.key), true);
       } else if (op.kind === 'immediate') {
         pendingModel[op.key] = op.val;
         failNext = op.fail;
         expectedWrites++;
-        const res = await store.setSetting(op.key, op.val);
-        if (op.fail) assert.equal(res.failed, true);
-        else Object.assign(expected, pendingModel);
+        const res = await options.setSetting(op.key, op.val);
+        if (op.fail) {
+          assert.equal(res.failed, true);
+          assert.match(messages.save, /^The change is not saved:/);
+        } else {
+          Object.assign(expected, pendingModel);
+          assert.equal(messages.save, '');
+        }
         pendingModel = {};
       } else {
         const hadPending = Object.keys(pendingModel).length > 0;
         failNext = hadPending && op.fail;
         if (hadPending) expectedWrites++;
-        const res = await store.flush();
+        const res = await options.flush();
         if (hadPending && op.fail) assert.equal(res.failed, true);
         else if (hadPending) Object.assign(expected, pendingModel);
         pendingModel = {};
@@ -641,7 +681,7 @@ test('prop (115fa25, 53cffcb): debounced edits coalesce, failed writes report er
 
     if (scheduled) {
       expectedWrites++;
-      await store.flush();
+      await options.flush();
       Object.assign(expected, pendingModel);
       pendingModel = {};
     }
@@ -649,7 +689,7 @@ test('prop (115fa25, 53cffcb): debounced edits coalesce, failed writes report er
     assert.equal(writeCount, expectedWrites);
     assert.deepEqual(syncData, expected);
     for (const key of ['defaultWidth', 'defaultHeight', 'autoClose', 'dim']) {
-      assert.equal(store.isUnsaved(key), false);
+      assert.equal(options.isUnsaved(key), false);
     }
-  }, { name: 'options-store-prop', runs: 80 });
+  }, { name: 'options-prop', runs: 80 });
 });

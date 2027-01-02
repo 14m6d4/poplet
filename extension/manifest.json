@@ -17,10 +17,7 @@
         "lib/settings.js",
         "lib/hotkey.js",
         "lib/protocol.js",
-        "lib/page-dom.js",
-        "lib/dim.js",
-        "lib/in-popup.js",
-        "lib/triggers.js",
+        "lib/page.js",
         "content.js"
       ],
       "run_at": "document_start",

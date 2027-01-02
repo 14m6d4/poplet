@@ -1,34 +1,15 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { arb, forAll, forAllAsync } = require('./prop.js');
-const { engineError, engineUrl, isSearchable, isWebUrl, menuTitle, withoutTracking } = require('../../extension/lib/url.js');
+const { arb, forAll } = require('./prop.js');
+const { engineError, engineUrl, isSearchable, isWebUrl } = require('../../extension/lib/url.js');
 const { isBlockedSite, isOutside, siteOf } = require('../../extension/lib/site.js');
 const { SETTINGS, parseSettings, readSettings } = require('../../extension/lib/settings.js');
 const { actionOf, hotkeyOf, sharedHotkey, startsHotkey } = require('../../extension/lib/hotkey.js');
 const { displayOf, halfOf, isResize, moveInside, place } = require('../../extension/lib/placement.js');
-const { updateStored } = require('../../extension/lib/state.js');
 
 const POSITIONS = ['pointer', 'centre', 'top', 'bottom', 'left', 'right', 'top-left', 'top-right', 'bottom-left', 'bottom-right'];
-const TRACKING_PARAMS = [
-  'utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'UTM_CONTENT',
-  'fbclid', 'gclid', 'gclsrc', 'gbraid', 'wbraid', 'dclid', 'msclkid',
-  'yclid', 'ttclid', 'twclid', 'igshid', 'igsh', 'mc_cid', 'mc_eid',
-  'mkt_tok', '_hsenc', '_hsmi', 'vero_id', 'oly_anon_id', 'oly_enc_id', '_openstat',
-];
 
 // --- url.js ---
-
-// Covers 1c9a74d: show & and %s of an engine name in the context menu
-test('prop (1c9a74d): menuTitle escapes every & and %s losslessly', () => {
-  const token = arb.pick(['&', '&&', '%s', '%S', '%%', 'Q&A', 'Find %s', ' ', 'a', '1', '📌']);
-  forAll(arb.array(token, 0, 12), (tokens) => {
-    const name = tokens.join('');
-    const title = menuTitle(name);
-    assert.equal(title.includes('%s'), false);
-    // Unescaping && -> & and removing word joiner recovers the exact original name.
-    assert.equal(title.replaceAll('\u{2060}', '').replaceAll('&&', '&'), name);
-  }, { name: 'menuTitle' });
-});
 
 // Covers acbe69d: never search what a password field gives
 test('prop (acbe69d): isSearchable rejects any whitespace/bullet-only string and accepts any real text', () => {
@@ -86,27 +67,6 @@ test('prop (ENG-1): engineUrl replaces every %s safely without regex replacement
     const expected = `https://${host}/` + Array.from({ length: slots }, (_, i) => `p${i}=${encoded}`).join('&');
     assert.equal(engineUrl(template, text), expected);
   }, { name: 'engineUrl' });
-});
-
-test('prop (OPEN-5): withoutTracking removes tracking params, preserves raw encoding of others, and is idempotent', () => {
-  const safeKey = arb.pick(['q', 'page', 'id', 'sort', 'ref', 'utm', 'fb', 'a']);
-  const rawVal = arb.pick(['a%20b', 'a+b', '100%25', 'x=y', '', 'foo']);
-  const gen = arb.record({
-    base: arb.webUrl(),
-    params: arb.array(arb.oneOf(
-      arb.record({ tracking: () => true, k: arb.pick(TRACKING_PARAMS), v: rawVal }),
-      arb.record({ tracking: () => false, k: safeKey, v: rawVal }),
-    ), 0, 10),
-    hash: arb.pick(['', '#top', '#utm_source=keep']),
-  });
-  forAll(gen, ({ base, params, hash }) => {
-    const query = params.map(({ k, v }) => `${k}=${v}`).join('&');
-    const url = `${base}${query ? `?${query}` : ''}${hash}`;
-    const cleaned = withoutTracking(url);
-    const expectedQuery = params.filter((p) => !p.tracking).map(({ k, v }) => `${k}=${v}`).join('&');
-    assert.equal(cleaned, `${base}${expectedQuery ? `?${expectedQuery}` : ''}${hash}`);
-    assert.equal(withoutTracking(cleaned), cleaned);
-  }, { name: 'withoutTracking' });
 });
 
 // --- site.js ---
@@ -298,34 +258,4 @@ test('prop (SET-1, SET-4): readSettings isolates invalid values per key and pars
     assert.deepEqual(parsed.invalid, []);
     assert.deepEqual(parsed.values, read);
   }, { name: 'settings', runs: 200 });
-});
-
-// --- state.js ---
-
-test('prop (state): concurrent updateStored calls preserve all successful updates despite thrown errors', async () => {
-  await forAllAsync(arb.array(arb.record({ delta: arb.int(1, 5), fail: arb.bool() }), 1, 12), async (ops) => {
-    const store = {};
-    const area = {
-      async get(k) { return k in store ? { [k]: structuredClone(store[k]) } : {}; },
-      async set(obj) { Object.assign(store, structuredClone(obj)); },
-    };
-    const chains = new Map();
-    const locks = {
-      request(name, fn) {
-        const prev = chains.get(name) ?? Promise.resolve();
-        const next = prev.then(() => fn());
-        chains.set(name, next.catch(() => {}));
-        return next;
-      },
-    };
-
-    const settled = await Promise.allSettled(ops.map(({ delta, fail }) => updateStored(area, 'sum', 0, (n) => {
-      if (fail) throw new Error('boom');
-      return n + delta;
-    }, locks)));
-
-    const expected = ops.filter((o) => !o.fail).reduce((acc, o) => acc + o.delta, 0);
-    assert.equal(store.sum ?? 0, expected);
-    assert.equal(settled.filter((r) => r.status === 'rejected').length, ops.filter((o) => o.fail).length);
-  }, { name: 'updateStored', runs: 60 });
 });

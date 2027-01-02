@@ -489,8 +489,7 @@ test('prop (f683135, 848df56): empty download popup redirects to no-page and is 
       await new Promise((r) => setTimeout(r, 20));
       const [popupIdStr, popup] = Object.entries(f.host.storage.session.data.popups)[0];
       assert.equal(f.tabMap.get(popup.tabId).url, 'chrome-extension://ext/no-page.html');
-      f.bg.onTabUpdated(popup.tabId, { url: 'chrome-extension://ext/no-page.html' }, f.tabMap.get(popup.tabId));
-      await f.host.locks.request('popups', () => {});
+      await f.bg.onTabUpdated(popup.tabId, { url: 'chrome-extension://ext/no-page.html' }, f.tabMap.get(popup.tabId));
       await f.host.windows.remove(Number(popupIdStr));
       assert.deepEqual(f.host.storage.session.data.closedPopups ?? [], []);
       return;
@@ -543,7 +542,6 @@ test('prop (9682893, b794450, c3d1df9, bf3445d, bdff324, 63b79b3): context menu 
 
     f.lastFocusedId = winId;
     await f.bg.onWindowFocusChanged(winId);
-    await f.host.locks.request('menu', () => {});
 
     if (!contextMenu) {
       assert.equal(f.menuItems.size, 0);
@@ -567,4 +565,62 @@ test('prop (9682893, b794450, c3d1df9, bf3445d, bdff324, 63b79b3): context menu 
     await f.bg.onActionClicked(f.tabMap.get(10));
     assert.equal(f.badge.get(10)?.text, '');
   }, { name: 'menu-and-badge-prop', runs: 60 });
+});
+
+const TRACKING_PARAMS = [
+  'utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'UTM_CONTENT',
+  'fbclid', 'gclid', 'gclsrc', 'gbraid', 'wbraid', 'dclid', 'msclkid',
+  'yclid', 'ttclid', 'twclid', 'igshid', 'igsh', 'mc_cid', 'mc_eid',
+  'mkt_tok', '_hsenc', '_hsmi', 'vero_id', 'oly_anon_id', 'oly_enc_id', '_openstat',
+];
+
+// Covers 1c9a74d: show & and %s of an engine name in the context menu
+test('prop (1c9a74d): context menu engine titles escape every & and %s losslessly', async () => {
+  const token = arb.pick(['&', '&&', '%s', '%S', '%%', 'Q&A', 'Find %s', ' ', 'a', '1', '📌']);
+  await forAllAsync(arb.array(token, 1, 10), async (tokens) => {
+    const name = tokens.join('');
+    if (!name.trim()) return;
+    const f = createFakeHost();
+    await f.host.storage.sync.set({
+      engines: [
+        { name, url: 'https://a.test/?q=%s' },
+        { name: 'Second', url: 'https://b.test/?q=%s' },
+      ],
+    });
+    const title = f.menuItems.get('engine-0').title;
+    assert.equal(title.includes('%s'), false);
+    assert.equal(title.replaceAll('\u{2060}', '').replaceAll('&&', '&'), name);
+  }, { name: 'menu-title-prop', runs: 60 });
+});
+
+// Covers OPEN-5: stripTracking removes tracking params, preserves raw encoding of others, and is idempotent
+test('prop (OPEN-5): stripTracking removes tracking params, preserves raw encoding, and is idempotent', async () => {
+  const safeKey = arb.pick(['q', 'page', 'id', 'sort', 'ref', 'utm', 'fb', 'a']);
+  const rawVal = arb.pick(['a%20b', 'a+b', '100%25', 'x=y', '', 'foo']);
+  const gen = arb.record({
+    base: arb.webUrl(),
+    params: arb.array(arb.oneOf(
+      arb.record({ tracking: () => true, k: arb.pick(TRACKING_PARAMS), v: rawVal }),
+      arb.record({ tracking: () => false, k: safeKey, v: rawVal }),
+    ), 0, 8),
+    hash: arb.pick(['', '#top', '#utm_source=keep']),
+  });
+  await forAllAsync(gen, async ({ base, params, hash }) => {
+    const f = createFakeHost();
+    await f.host.storage.sync.set({ stripTracking: true });
+    const query = params.map(({ k, v }) => `${k}=${v}`).join('&');
+    const url = `${base}${query ? `?${query}` : ''}${hash}`;
+    const expectedQuery = params.filter((p) => !p.tracking).map(({ k, v }) => `${k}=${v}`).join('&');
+    const expected = `${base}${expectedQuery ? `?${expectedQuery}` : ''}${hash}`;
+
+    await f.bg.onMessage({ type: MSG.OPEN, url }, { tab: f.tabMap.get(10) });
+    const [first] = [...f.winMap.values()].filter((w) => w.type === 'popup');
+    const openedUrl = [...f.tabMap.values()].find((t) => t.windowId === first.id).url;
+    assert.equal(openedUrl, expected);
+
+    // Opening the already-cleaned URL again is idempotent.
+    await f.bg.onMessage({ type: MSG.OPEN, url: openedUrl }, { tab: f.tabMap.get(10) });
+    const second = [...f.winMap.values()].filter((w) => w.type === 'popup').at(-1);
+    assert.equal([...f.tabMap.values()].find((t) => t.windowId === second.id).url, expected);
+  }, { name: 'strip-tracking-prop', runs: 60 });
 });
