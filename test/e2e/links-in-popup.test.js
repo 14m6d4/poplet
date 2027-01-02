@@ -460,7 +460,8 @@ test('OPEN-3, OPEN-4, ACT-1: links stay in a page popup, and open tabs again onc
   await expect.poll(() => worker.evaluate(async () => Object.values((await chrome.storage.session.get('popups')).popups).map(({ kind }) => kind))).toEqual(['page', 'link']);
 
   await page.keyboard.press('Alt+P');
-  await expect.poll(() => popups(worker)).toHaveLength(1);
+  // Headed, promoting focuses the normal window and auto-close takes the link popup too (CLOSE-1).
+  await expect.poll(() => popups(worker)).toHaveLength(headed ? 0 : 1);
   await page.click('#blank');
   await expect.poll(() => tabsOf(worker, normalId)).toHaveLength(3);
   expect(page.url()).toBe(`${site}/popup.html`);
