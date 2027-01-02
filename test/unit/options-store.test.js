@@ -138,3 +138,40 @@ test('SET-4: exportJson and importJson validate files, report partial imports, a
   assert.equal(exported.autoClose, false);
   assert.equal(exported.defaultWidth, 1200);
 });
+
+test('SET-1, SET-4: isUnsaved stays true in flight, flushes serialize, and export waits for active writes', async () => {
+  const f = createFakeStorage();
+  const pendingWrites = [];
+  const origSet = f.storage.sync.set;
+  f.storage.sync.set = (values) => new Promise((resolve, reject) => {
+    pendingWrites.push({ values, resolve: () => origSet(values).then(resolve, reject), reject });
+  });
+
+  const results = [];
+  const store = createOptionsStore({ storage: f.storage, locks: f.locks, onSaveResult: (r) => results.push(r) });
+
+  const first = store.setSetting('defaultWidth', 800);
+  // While first write is in flight, isUnsaved stays true and second write queues behind it.
+  assert.equal(store.isUnsaved('defaultWidth'), true);
+  await Promise.resolve();
+  assert.equal(pendingWrites.length, 1);
+
+  const second = store.setSetting('defaultWidth', 950);
+  await Promise.resolve();
+  assert.equal(pendingWrites.length, 1);
+
+  // First write fails while second is queued: isUnsaved must stay true during first's onSaveResult.
+  pendingWrites[0].reject(new Error('transient'));
+  await first;
+  await Promise.resolve();
+  assert.equal(results[0].failed, true);
+  assert.equal(store.isUnsaved('defaultWidth'), true);
+  assert.equal(pendingWrites.length, 2);
+
+  // exportJson() waits for the second in-flight write before reading storage.
+  const exporting = store.exportJson();
+  await pendingWrites[1].resolve();
+  await second;
+  assert.equal(store.isUnsaved('defaultWidth'), false);
+  assert.equal(JSON.parse(await exporting).defaultWidth, 950);
+});

@@ -454,3 +454,62 @@ test('OPEN-2, SET-1: toolbar icon and incognito menu report clear problem messag
   assert.match(f.badge.get(10).title, /allow Poplet in incognito/);
   assert.deepEqual(f.host.storage.session.data.popups ?? {}, {});
 });
+
+test('ACT-3, POS-2: superseded bounds changes do not clear moved mid-drag before final settle', async () => {
+  const timers = new Map();
+  let nextTimer = 1;
+  const f = createFakeHost({
+    clock: {
+      now: () => 10_000,
+      setTimeout(fn) {
+        const id = nextTimer++;
+        timers.set(id, fn);
+        return id;
+      },
+      clearTimeout(id) {
+        timers.delete(id);
+      },
+    },
+  });
+
+  await f.bg.onMessage({ type: MSG.OPEN, url: 'https://one.test/' }, { tab: f.tabMap.get(10) });
+  const popupId = Number(Object.keys(f.host.storage.session.data.popups)[0]);
+
+  // First drag tick: records moved and schedules one settle timer.
+  const firstBounds = { id: popupId, type: 'popup', state: 'normal', left: 100, top: 100, width: 1200, height: 900 };
+  f.winMap.set(popupId, { ...f.winMap.get(popupId), ...firstBounds });
+  const tick1 = f.bg.onWindowBoundsChanged(firstBounds);
+
+  // Second drag tick supersedes tick 1: only one timer remains and moved keeps the latest position.
+  const secondBounds = { id: popupId, type: 'popup', state: 'normal', left: 300, top: 250, width: 1200, height: 900 };
+  f.winMap.set(popupId, { ...f.winMap.get(popupId), ...secondBounds });
+  const tick2 = f.bg.onWindowBoundsChanged(secondBounds);
+
+  await tick1;
+  await f.host.locks.request('popups', () => {});
+  assert.equal(timers.size, 1);
+  assert.deepEqual(f.host.storage.session.data.popups[popupId].moved, { left: 300, top: 250, width: 1200, height: 900 });
+
+  // Once the final timer fires, bounds commits and moved clears.
+  const [settle] = timers.values();
+  settle();
+  await tick2;
+  assert.deepEqual(f.host.storage.session.data.popups[popupId].bounds, { left: 300, top: 250, width: 1200, height: 900 });
+  assert.equal(f.host.storage.session.data.popups[popupId].moved, undefined);
+});
+
+test('POS-1: navigation in another tab does not wipe cached lastMenu pointer for the active menu tab', async () => {
+  const f = createFakeHost();
+  await f.bg.onMessage({ type: MSG.MENU_OPENED, pointer: { x: 80, y: 90 } }, { tab: f.tabMap.get(10), frameId: 0 });
+  assert.deepEqual(f.host.storage.session.data.lastMenu, { pointer: { x: 80, y: 90 }, tabId: 10, frameId: 0 });
+
+  // Another tab starts loading: lastMenu for tab 10 stays intact.
+  f.bg.onTabUpdated(999, { status: 'loading' }, { id: 999, windowId: 1, url: 'https://other.test/' });
+  await f.host.locks.request('lastMenu', () => {});
+  assert.deepEqual(f.host.storage.session.data.lastMenu, { pointer: { x: 80, y: 90 }, tabId: 10, frameId: 0 });
+
+  // Tab 10 itself navigates: lastMenu is cleared.
+  f.bg.onTabUpdated(10, { url: 'https://source.test/next' }, { id: 10, windowId: 1, url: 'https://source.test/next' });
+  await f.host.locks.request('lastMenu', () => {});
+  assert.equal(f.host.storage.session.data.lastMenu, undefined);
+});

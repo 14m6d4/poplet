@@ -22,6 +22,7 @@
     const clock = host.clock ?? {
       now: () => Date.now(),
       setTimeout: (fn, ms) => setTimeout(fn, ms),
+      clearTimeout: (id) => clearTimeout(id),
     };
     const delay = (ms) => new Promise((resolve) => clock.setTimeout(resolve, ms));
     const NO_PAGE = runtime.getURL('no-page.html');
@@ -269,27 +270,37 @@
       if (url && !incognito) return updatePopup(windowId, () => ({ url: url === NO_PAGE ? undefined : url }));
     }
 
-    // The window once a change of its bounds is complete, or undefined if it is closed by then. A drag
+    // Ephemeral settle timers for popups currently being moved or resized (holds no durable state across worker stops).
+    const boundsPending = new Map();
+
+    // The window once a change of its bounds is complete, or undefined if superseded or closed by then. A drag
     // reports every step, and on Linux the event can come before the change of state that belongs to it.
-    async function settledWindow(id) {
-      await delay(300);
-      return windows.get(id).catch(() => undefined);
+    function settledWindow(id) {
+      const prev = boundsPending.get(id);
+      if (prev) {
+        clock.clearTimeout?.(prev.timer);
+        prev.resolve(undefined);
+      }
+      const version = (prev?.version ?? 0) + 1;
+      return new Promise((resolve) => {
+        const timer = clock.setTimeout(async () => {
+          if (boundsPending.get(id)?.version !== version) return resolve(undefined);
+          boundsPending.delete(id);
+          resolve(await windows.get(id).catch(() => undefined));
+        }, 300);
+        boundsPending.set(id, { version, timer, resolve });
+      });
     }
 
-    async function rememberBounds({ id, type, state, ...win }) {
-      if (type !== 'popup') return;
-      if (state === 'normal') updatePopup(id, () => ({ moved: boundsOf(win) }));
-      const popup = await settledWindow(id);
-      if (popup) await updatePopup(id, ({ bounds }) => ({ bounds: popup.state === 'normal' ? boundsOf(popup) : bounds, moved: undefined }));
+    function rememberBounds(popup) {
+      return updatePopup(popup.id, ({ bounds }) => ({ bounds: popup.state === 'normal' ? boundsOf(popup) : bounds, moved: undefined }));
     }
 
     // Saves the size of a popup that the user resized, by the site it shows or as the default size.
-    async function rememberSize({ id, type, width, height }) {
-      if (type !== 'popup') return;
+    async function rememberSize({ id, width, height }, popup) {
+      if (popup.width !== width || popup.height !== height) return;
       const [tab] = await tabs.query({ windowId: id });
-      // shortcut: a popup closed before it settles is not saved, keep the last step in its record if that matters.
-      const popup = await settledWindow(id);
-      if (popup?.width !== width || popup.height !== height) return;
+      if (!tab) return;
 
       const { workArea } = displayOf(await display.getInfo(), popup);
       let resized = false;
@@ -306,6 +317,23 @@
       } else if (settings.rememberSize === 'site' && !popup.incognito && hostname) {
         await updateStored(storage.local, 'siteSizes', {}, (sizes) => ({ ...sizes, [hostname]: { width, height } }), locks);
       }
+    }
+
+    async function promoteIfMaximized(popup) {
+      if (popup.state !== 'maximized' || !(await loadSettings()).promoteOnMaximize) return;
+      const [tab] = await tabs.query({ windowId: popup.id });
+      if (tab) await promote(tab);
+    }
+
+    function setLastMenu(entry) {
+      return locks.request('lastMenu', () => storage.session.set({ lastMenu: entry }));
+    }
+
+    function clearLastMenuForTab(tabId) {
+      return locks.request('lastMenu', async () => {
+        const { lastMenu } = await storage.session.get('lastMenu');
+        if (lastMenu?.tabId === tabId) await storage.session.remove('lastMenu');
+      });
     }
 
     async function toggle(tab) {
@@ -486,7 +514,7 @@
         if (message.type === MSG.IN_POPUP_QUERY) return tellIfInPopup(sender.tab.id, { documentId: sender.documentId });
         if (message.type === MSG.CLOSE_POPUP) return closePopup(sender.tab.windowId);
         if (message.type === MSG.MENU_OPENED) {
-          return storage.session.set({ lastMenu: { pointer: message.pointer, tabId: sender.tab?.id, frameId: sender.frameId } });
+          return setLastMenu({ pointer: message.pointer, tabId: sender.tab?.id, frameId: sender.frameId });
         }
       },
 
@@ -526,20 +554,22 @@
       },
 
       onTabUpdated(tabId, { url, title, status, pinned }, tab) {
-        // The next page in the tab has had no menu. When it was another tab, menuPointer() only waits for the page again.
-        if (url || status === 'loading') storage.session.remove('lastMenu');
+        // The next page in the tab has had no menu. Only clear the cache if the menu was opened in this tab.
+        if (url || status === 'loading') clearLastMenuForTab(tabId);
         if (url) rememberUrl(tab);
         if (title) tellTitle(tab, title);
         if (pinned !== undefined) tellIfInPopup(tabId);
       },
 
-      onWindowBoundsChanged(win) {
-        const promoteIfMaximized = async () => {
-          if ((await settledWindow(win.id))?.state !== 'maximized' || !(await loadSettings()).promoteOnMaximize) return;
-          const [tab] = await tabs.query({ windowId: win.id });
-          if (tab) await promote(tab);
-        };
-        return Promise.all([promoteIfMaximized(), rememberSize(win), rememberBounds(win)]);
+      async onWindowBoundsChanged(win) {
+        if (win.type !== 'popup') return;
+        const markMoved = win.state === 'normal'
+          ? updatePopup(win.id, () => ({ moved: boundsOf(win) }))
+          : Promise.resolve();
+        const popup = await settledWindow(win.id);
+        await markMoved;
+        if (!popup) return;
+        await Promise.all([promoteIfMaximized(popup), rememberSize(win, popup), rememberBounds(popup)]);
       },
 
       async onContextMenuClicked({ menuItemId, linkUrl, srcUrl, selectionText, frameId = 0 }, clickedTab) {

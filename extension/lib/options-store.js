@@ -13,33 +13,51 @@
     clock = { setTimeout: (fn, ms) => setTimeout(fn, ms), clearTimeout: (id) => clearTimeout(id) },
     onSaveResult = () => {},
   }) {
-    // Changed settings that are not stored yet.
-    let unsaved = {};
+    // Save state: pending edits waiting to flush, and counts of keys currently in flight in storage.sync.set.
+    let pending = {};
+    const inFlight = new Map();
     let saveTimer;
+    let saveQueue = Promise.resolve();
+
+    function releaseInFlight(keys) {
+      for (const key of keys) {
+        const next = (inFlight.get(key) ?? 1) - 1;
+        if (next > 0) inFlight.set(key, next);
+        else inFlight.delete(key);
+      }
+    }
 
     async function load() {
       return readSettings(await storage.sync.get());
     }
 
-    async function flush() {
-      const values = unsaved;
-      unsaved = {};
+    function flush() {
+      clock.clearTimeout(saveTimer);
+      const values = pending;
+      pending = {};
       const keys = Object.keys(values);
-      if (!keys.length) return { saved: false, keys: [] };
-      try {
-        await storage.sync.set(values);
-        const result = { saved: true, keys, message: '' };
-        onSaveResult(result);
-        return result;
-      } catch (error) {
-        const result = { saved: false, keys, failed: true, message: `The change is not saved: ${error.message}` };
-        onSaveResult(result);
-        return result;
-      }
+      if (!keys.length) return saveQueue.then(() => ({ saved: false, keys: [] }));
+      for (const key of keys) inFlight.set(key, (inFlight.get(key) ?? 0) + 1);
+      const run = saveQueue.then(async () => {
+        try {
+          await storage.sync.set(values);
+          releaseInFlight(keys);
+          const result = { saved: true, keys, message: '' };
+          onSaveResult(result);
+          return result;
+        } catch (error) {
+          releaseInFlight(keys);
+          const result = { saved: false, keys, failed: true, message: `The change is not saved: ${error.message}` };
+          onSaveResult(result);
+          return result;
+        }
+      });
+      saveQueue = run.then(() => {}, () => {});
+      return run;
     }
 
     function setSetting(name, value, { debounceMs = 0 } = {}) {
-      unsaved[name] = value;
+      pending[name] = value;
       clock.clearTimeout(saveTimer);
       if (debounceMs > 0) {
         saveTimer = clock.setTimeout(() => { flush(); }, debounceMs);
@@ -49,7 +67,7 @@
     }
 
     function isUnsaved(name) {
-      return name in unsaved;
+      return name in pending || inFlight.has(name);
     }
 
     function checkHotkey(name, hotkey, currentHotkeys, labels) {

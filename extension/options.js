@@ -46,7 +46,7 @@
     }
   }
 
-  form.addEventListener('input', ({ target }) => { editing = target.name; });
+  form.addEventListener('input', ({ target }) => { if (target.name) editing = target.name; });
 
   form.addEventListener('focusout', ({ target }) => {
     if (target.name !== editing || !target.validity.valid) return;

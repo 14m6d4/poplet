@@ -49,44 +49,47 @@
     }
 
     // --- Long press (registered before modifier+click so the click ending a long press is swallowed first) ---
-    let press;
-    let pressPath;
-    let pressTimer;
-    // True from the moment a long press opens its popup until the click that ends it, or the next press.
-    let longPressed = false;
+    // Phases: { phase: 'idle' } | { phase: 'pressing', event, path, timer } | { phase: 'fired' }.
+    let longPress = { phase: 'idle' };
 
-    const endPress = () => clock.clearTimeout(pressTimer);
+    function cancelPress() {
+      if (longPress.phase !== 'pressing') return;
+      clock.clearTimeout(longPress.timer);
+      longPress = { phase: 'idle' };
+    }
 
     win.addEventListener('pointerdown', (event) => {
-      endPress();
-      longPressed = false;
+      cancelPress();
+      if (longPress.phase === 'fired') longPress = { phase: 'idle' };
       if (event.button !== 0 || event.pointerType !== 'mouse' || !hasNoModifier(event) || !mayTrigger('longPress', event)) return;
       const path = dom.pathOf(event);
       const url = dom.targetUrl(path);
       if (!url) return;
-      press = event;
-      pressPath = path;
-      pressTimer = clock.setTimeout(() => {
-        longPressed = true;
+      const timer = clock.setTimeout(() => {
+        if (longPress.phase !== 'pressing') return;
+        longPress = { phase: 'fired' };
         openTarget({ url }, event);
       }, getSettings().longPressMs);
+      longPress = { phase: 'pressing', event, path, timer };
     }, true);
 
     win.addEventListener('pointermove', (event) => {
       // A second button is a move too.
-      if (press && (event.buttons !== 1 || distance(press, event) > PRESS_SLOP)) endPress();
+      if (longPress.phase === 'pressing' && (event.buttons !== 1 || distance(longPress.event, event) > PRESS_SLOP)) cancelPress();
     }, true);
 
     for (const type of ['pointerup', 'pointercancel', 'dragstart', 'contextmenu', 'wheel', 'keydown']) {
-      win.addEventListener(type, endPress, { capture: true, passive: true });
+      win.addEventListener(type, cancelPress, { capture: true, passive: true });
     }
     // Other parts of a page can scroll by themselves, such as a live chat.
-    win.addEventListener('scroll', (event) => { if (pressPath?.includes(event.target)) endPress(); }, { capture: true, passive: true });
+    win.addEventListener('scroll', (event) => {
+      if (longPress.phase === 'pressing' && longPress.path.includes(event.target)) cancelPress();
+    }, { capture: true, passive: true });
 
     win.addEventListener('click', (event) => {
       // The release can be lost, for example over another window. A click made with the keyboard has detail 0.
-      if (!longPressed || !event.isTrusted || !event.detail) return;
-      longPressed = false;
+      if (longPress.phase !== 'fired' || !event.isTrusted || !event.detail) return;
+      longPress = { phase: 'idle' };
       event.preventDefault();
       event.stopImmediatePropagation();
     }, true);
@@ -95,13 +98,13 @@
     // Esc ends a drag in the same way as a drop on nothing: with dragend and the dropEffect 'none'. So Poplet takes the
     // drops that nothing on the page takes, because only a real drop gives a drop event.
     // The browser shows a drag to no frame of another origin than the one it began in.
-    let dragged;
-    let takesDrop = false;
-    let dragoverEnd = new AbortController();
+    // Phases: { phase: 'idle' } | { phase: 'dragging', target, takesDrop, dragoverEnd }.
+    let drag = { phase: 'idle' };
 
-    function setDragged(target) {
-      dragged = target;
-      messenger.dragged(target);
+    function setDrag(target, { relay = false } = {}) {
+      if (drag.phase === 'dragging') drag.dragoverEnd?.abort();
+      drag = target ? { phase: 'dragging', target, takesDrop: false, dragoverEnd: null } : { phase: 'idle' };
+      if (relay) messenger.dragged(target);
     }
 
     // The browser drags HTML links by itself, but not SVG ones.
@@ -126,7 +129,7 @@
     }, true);
 
     win.addEventListener('dragstart', (event) => {
-      if (longPressed) {
+      if (longPress.phase === 'fired') {
         // The button is still down after a long press.
         event.preventDefault();
         event.stopImmediatePropagation();
@@ -140,7 +143,7 @@
       if (!target.url && !target.text) return;
       // An SVG link comes without data.
       if (target.url && !types.length) event.dataTransfer.setData('text/uri-list', target.url);
-      setDragged({ ...target, screenX: event.screenX, screenY: event.screenY });
+      setDrag({ ...target, screenX: event.screenX, screenY: event.screenY }, { relay: true });
     }, true);
 
     function takeDrop(event) {
@@ -148,14 +151,14 @@
       // the event was stopped.
       const isLast = event.cancelBubble || (event.currentTarget === win && event.eventPhase === Event.BUBBLING_PHASE);
       if (!isLast) return;
-      if (!dragged || !mayTrigger('drag', event)) return;
+      if (drag.phase !== 'dragging' || !mayTrigger('drag', event)) return;
       if (event.defaultPrevented && event.dataTransfer.dropEffect !== 'none') return;
       // The browser itself drops into text fields.
       if (dom.pathOf(event)[0].matches?.(':read-write')) return;
       event.preventDefault();
       // Where the site allows neither, as for a list that is sorted by dragging, there is no drop.
       event.dataTransfer.dropEffect = event.dataTransfer.effectAllowed.startsWith('link') ? 'link' : 'copy';
-      takesDrop = true;
+      drag.takesDrop = true;
     }
 
     // The browser gives up a drop when the last event before it was not accepted, and on each element it comes to it sends
@@ -163,37 +166,44 @@
     // shortcut: a quick drop on a target that accepts only in dragover opens a popup, because nothing tells of that target yet.
     for (const type of ['dragenter', 'dragover']) {
       win.addEventListener(type, (event) => {
-        takesDrop = false;
-        dragoverEnd.abort();
-        if (!dragged) return;
-        dragoverEnd = new AbortController();
+        if (drag.phase !== 'dragging') return;
+        drag.takesDrop = false;
+        drag.dragoverEnd?.abort();
+        drag.dragoverEnd = new AbortController();
         // On every element, because the page can stop the event at any of them without accepting the drop. Added again each
         // time, to come after the listeners the page has there.
         for (const node of dom.pathOf(event)) {
-          for (const capture of [true, false]) node.addEventListener(type, takeDrop, { capture, signal: dragoverEnd.signal });
+          for (const capture of [true, false]) node.addEventListener(type, takeDrop, { capture, signal: drag.dragoverEnd.signal });
         }
       }, true);
     }
 
     win.addEventListener('drop', (event) => {
-      if (!takesDrop || !dragged || !event.isTrusted) return;
+      if (drag.phase !== 'dragging' || !drag.takesDrop || !event.isTrusted) return;
       event.preventDefault();
       event.stopImmediatePropagation();
-      if (distance(dragged, event) >= getSettings().dragDistance) openTarget(dragged, event);
+      const { target } = drag;
+      setDrag(undefined, { relay: true });
+      if (distance(target, event) >= getSettings().dragDistance) openTarget(target, event);
     }, true);
 
-    win.addEventListener('dragend', () => { if (dragged) setDragged(undefined); }, true);
+    win.addEventListener('dragend', () => {
+      if (drag.phase === 'dragging') setDrag(undefined, { relay: true });
+    }, true);
     // There is no dragend when the page takes the dragged element away, and no pointermove during a drag.
-    win.addEventListener('pointermove', () => { dragged = undefined; }, true);
+    win.addEventListener('pointermove', () => {
+      if (drag.phase === 'dragging') setDrag(undefined, { relay: true });
+    }, true);
 
     // --- Double-tap ---
     // The keys go to the frame that has the focus, and the mouse to the frame that has the pointer. So the first tells
     // all frames of the tab about a double-tap, and the second knows what is under the pointer and whether a click or the
     // wheel came in between.
+    // Phases: { phase: 'idle' } | { phase: 'first-down', startedAt } | { phase: 'awaiting-second', startedAt }
+    //   | { phase: 'second-down', firstStartedAt, startedAt }.
     let hover;
     let mouseUsedAt = 0;
-    let pressedAt;
-    let lastTapAt;
+    let doubleTap = { phase: 'idle' };
     // Frames have their own clocks, which start when they load.
     const timeOf = (event) => perf.timeOrigin + event.timeStamp;
 
@@ -204,28 +214,42 @@
     for (const type of ['pointerdown', 'wheel']) {
       win.addEventListener(type, (event) => { mouseUsedAt = timeOf(event); }, { capture: true, passive: true });
     }
+    win.addEventListener('blur', () => { doubleTap = { phase: 'idle' }; });
 
     win.addEventListener('keydown', (event) => {
       if (event.repeat) return;
       const isTap = mayTrigger('doubleTap', event) && !event.isComposing
         && event.key === MODIFIER_KEYS[getSettings().modifier] && isModifierHeld(event);
-      pressedAt = isTap ? timeOf(event) : undefined;
-      if (!isTap) lastTapAt = undefined;
+      if (!isTap) {
+        doubleTap = { phase: 'idle' };
+        return;
+      }
+      const startedAt = timeOf(event);
+      doubleTap = doubleTap.phase === 'awaiting-second' && startedAt - doubleTap.startedAt <= DOUBLE_TAP_TIME
+        ? { phase: 'second-down', firstStartedAt: doubleTap.startedAt, startedAt }
+        : { phase: 'first-down', startedAt };
     }, true);
 
     win.addEventListener('keyup', (event) => {
       const settings = getSettings();
-      const isTap = pressedAt && settings && event.key === MODIFIER_KEYS[settings.modifier] && hasNoModifier(event);
-      if (isTap) {
-        // Windows would move the focus to the menu of the browser, and the second tap with it.
-        if (event.key === 'Alt') event.preventDefault();
-        if (timeOf(event) - lastTapAt <= DOUBLE_TAP_TIME) {
-          messenger.doubleTap(lastTapAt);
-          pressedAt = undefined;
-        }
+      const isRelease = settings && event.key === MODIFIER_KEYS[settings.modifier] && hasNoModifier(event);
+      if (!isRelease || (doubleTap.phase !== 'first-down' && doubleTap.phase !== 'second-down')) {
+        doubleTap = { phase: 'idle' };
+        return;
       }
-      lastTapAt = isTap ? pressedAt : undefined;
-      pressedAt = undefined;
+      // Windows would move the focus to the menu of the browser, and the second tap with it.
+      if (event.key === 'Alt') event.preventDefault();
+      if (doubleTap.phase === 'first-down') {
+        doubleTap = { phase: 'awaiting-second', startedAt: doubleTap.startedAt };
+        return;
+      }
+      if (timeOf(event) - doubleTap.firstStartedAt <= DOUBLE_TAP_TIME) {
+        const since = doubleTap.firstStartedAt;
+        doubleTap = { phase: 'idle' };
+        messenger.doubleTap(since);
+      } else {
+        doubleTap = { phase: 'awaiting-second', startedAt: doubleTap.startedAt };
+      }
     }, true);
 
     // --- Modifier+click & pinned-tab outside-link click ---
@@ -295,7 +319,7 @@
     // --- Messages from background (relay & queries) ---
     messenger.onMessage((message, sender, sendResponse) => {
       if (message.type === MSG.DRAGGED) {
-        dragged = message.target;
+        setDrag(message.target);
         return;
       }
       if (message.type === MSG.DOUBLE_TAP) {
